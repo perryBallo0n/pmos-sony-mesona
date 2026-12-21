@@ -9,9 +9,13 @@ Never fights manual moves/resizes after initial fit.
 import ctypes
 import fcntl
 import os
+import re
 import select
 import signal
+import subprocess
 import sys
+import threading
+import time
 
 PID_FILE = "/tmp/miro-winfit.pid"
 SCREEN_W = 320
@@ -266,6 +270,114 @@ def main():
 
     print(f"[miro-winfit] started pid={os.getpid()}", flush=True)
     scan_clients()
+
+    def start_desktop_mirror():
+        src_prefix = "/backdrop/screen0/monitor0/workspace0/"
+        dst_prefixes = (
+            "/backdrop/screen0/monitordefault/workspace0/",
+            "/backdrop/screen0/monitordefault/workspace1/",
+        )
+        mirrored_keys = {
+            "last-image",
+            "image-style",
+            "color-style",
+            "backdrop-cycle-enable",
+            "backdrop-cycle-period",
+        }
+        key_types = {
+            "last-image": "string",
+            "image-style": "int",
+            "color-style": "int",
+            "backdrop-cycle-enable": "bool",
+            "backdrop-cycle-period": "int",
+        }
+
+        def apply_prop(prop, val):
+            ptype = key_types.get(prop)
+            if not ptype:
+                return
+            for dp in dst_prefixes:
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", dp + prop, "-n", "-t", ptype, "-s", val],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+            if prop == "last-image":
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", "/backdrop/screen0/monitordefault/image-path", "-n", "-t", "string", "-s", val],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+            elif prop == "image-style":
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", "/backdrop/screen0/monitordefault/image-style", "-n", "-t", "int", "-s", val],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+
+        def sync_once():
+            try:
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", "/backdrop/single-workspace-mode", "-n", "-t", "bool", "-s", "true"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", "/backdrop/single-workspace-number", "-n", "-t", "int", "-s", "0"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+                subprocess.run(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-p", "/backdrop/screen0/monitordefault/image-show", "-n", "-t", "bool", "-s", "true"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                )
+                out = subprocess.check_output(
+                    ["xfconf-query", "-c", "xfce4-desktop", "-l", "-v"],
+                    text=True, stderr=subprocess.DEVNULL, timeout=3,
+                )
+                for line in out.splitlines():
+                    if line.startswith(src_prefix):
+                        m = re.match(r"^(\S+)\s+(.*)$", line)
+                        if not m:
+                            continue
+                        path, val = m.group(1), m.group(2).strip()
+                        prop = path[len(src_prefix):]
+                        if prop in mirrored_keys and val:
+                            apply_prop(prop, val)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+        def watcher():
+            sync_once()
+            while True:
+                try:
+                    proc = subprocess.Popen(
+                        ["xfconf-query", "-c", "xfce4-desktop", "-m"],
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                        text=True, bufsize=1,
+                    )
+                    for line in proc.stdout:
+                        line = line.strip()
+                        if src_prefix in line:
+                            m = re.search(r"(/backdrop/screen0/monitor0/workspace0/[a-zA-Z0-9_-]+)", line)
+                            if m:
+                                path = m.group(1)
+                                prop = path[len(src_prefix):]
+                                if prop in mirrored_keys:
+                                    try:
+                                        val = subprocess.check_output(
+                                            ["xfconf-query", "-c", "xfce4-desktop", "-p", path],
+                                            text=True, stderr=subprocess.DEVNULL, timeout=3,
+                                        ).strip()
+                                        if val:
+                                            apply_prop(prop, val)
+                                            print(f"[miro-winfit] mirror {prop}={val}", flush=True)
+                                    except (OSError, subprocess.SubprocessError):
+                                        pass
+                    proc.wait()
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                time.sleep(2.0)
+
+        t = threading.Thread(target=watcher, daemon=True)
+        t.start()
+
+    start_desktop_mirror()
 
     xfd = x11.XConnectionNumber(dpy)
     ev = XEvent()

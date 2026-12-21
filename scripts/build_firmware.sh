@@ -37,6 +37,60 @@ rm -rf "$ROOTFS"/home/user/.cache/* "$ROOTFS"/home/user/.config/netsurf/* 2>/dev
 if [ -f "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" ]; then
   sed -i '/[Ww]ang[Xx]ian/d' "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 fi
+cat > "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" << 'EOF'
+<?xml version="1.1" encoding="UTF-8"?>
+
+<channel name="xfce4-desktop" version="1.0">
+  <property name="last-settings-migration-version" type="uint" value="1"/>
+  <property name="desktop-icons" type="empty">
+    <property name="single-click" type="bool" value="true"/>
+  </property>
+  <property name="backdrop" type="empty">
+    <property name="single-workspace-mode" type="bool" value="true"/>
+    <property name="single-workspace-number" type="int" value="0"/>
+    <property name="screen0" type="empty">
+      <property name="monitor0" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+          <property name="image-style" type="int" value="4"/>
+        </property>
+        <property name="workspace1" type="empty">
+          <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+          <property name="image-style" type="int" value="4"/>
+        </property>
+        <property name="image-path" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+        <property name="image-show" type="bool" value="true"/>
+        <property name="image-style" type="int" value="4"/>
+      </property>
+      <property name="monitordefault" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+          <property name="image-style" type="int" value="4"/>
+        </property>
+        <property name="workspace1" type="empty">
+          <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+          <property name="image-style" type="int" value="4"/>
+        </property>
+        <property name="image-path" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+        <property name="image-show" type="bool" value="true"/>
+        <property name="image-style" type="int" value="4"/>
+      </property>
+    </property>
+  </property>
+</channel>
+EOF
+chown 10000:10000 "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+chmod 644 "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+if [ ! -e "$ROOTFS/home/user/Desktop/USB Mode.desktop" ]; then
+  mkdir -p "$ROOTFS/home/user/Desktop"
+  if [ -e "$ROOTFS/home/user/USB Mode.desktop" ]; then
+    mv "$ROOTFS/home/user/USB Mode.desktop" "$ROOTFS/home/user/Desktop/USB Mode.desktop"
+  elif [ -e "$ROOTFS/usr/share/applications/miro-usb-mode.desktop" ]; then
+    cp "$ROOTFS/usr/share/applications/miro-usb-mode.desktop" "$ROOTFS/home/user/Desktop/USB Mode.desktop"
+  fi
+  chown 10000:10000 "$ROOTFS/home/user/Desktop/USB Mode.desktop" 2>/dev/null || true
+  chmod 755 "$ROOTFS/home/user/Desktop/USB Mode.desktop" 2>/dev/null || true
+fi
 
 mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/run" "$ROOTFS/tmp" "$ROOTFS/var/log" "$ROOTFS/var/cache/apk" "$ROOTFS/home/user/Storage"
 chown 10000:10000 "$ROOTFS/home/user/Storage"
@@ -76,9 +130,18 @@ for f in \
   usr/bin/netsurf \
   usr/bin/zathura \
   usr/bin/mpg123 \
-  usr/bin/xdotool; do
+  usr/bin/xdotool \
+  usr/local/sbin/miro-rmt-storage \
+  etc/local.d/02-miro-rmt-storage.start \
+  home/user/.config/autostart/xfce-polkit.desktop \
+  home/user/.config/gtk-3.0/settings.ini; do
   test -e "$ROOTFS/$f" || { echo "MISSING: $f"; exit 1; }
 done
+test ! -e "$ROOTFS/usr/local/sbin/rmt_storage" || { echo "ERROR: old Sony rmt_storage still present!"; exit 1; }
+if grep -q '/home/user/Storage/' "$ROOTFS/home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"; then
+  echo "ERROR: personal wallpaper path leaked into xfce4-desktop.xml!"
+  exit 1
+fi
 echo "ALL_CUSTOM_FILES_OK"
 
 if grep -q telnetd "$ROOTFS/etc/inittab"; then
@@ -116,7 +179,7 @@ cp "$BOOT_IMG" "$FBKIT/boot.img"
 cat > "$FBKIT/flash.bat" << 'EOF'
 @echo off
 chcp 65001 >nul
-echo === Sony Xperia Miro (ST23i) - postmarketOS v25.06 + XFCE 4.20 (v3) ===
+echo === Sony Xperia Miro (ST23i) - postmarketOS v25.06 + XFCE 4.20 (v4) ===
 echo.
 echo Perevedite telefon v rezhim FASTBOOT (vykl -> zazhat Vol+ -> podklyuchit USB).
 echo Vnimanie: razdely /boot (mmcblk0p3) i /userdata (mmcblk0p15) budut perezapisany!
@@ -145,7 +208,7 @@ sed -i 's/$/\r/' "$FBKIT/flash.bat"
 cat > "$FBKIT/flash.sh" << 'EOF'
 #!/bin/sh
 set -e
-echo "=== Sony Xperia Miro (ST23i) - postmarketOS v25.06 + XFCE 4.20 (v3) ==="
+echo "=== Sony Xperia Miro (ST23i) - postmarketOS v25.06 + XFCE 4.20 (v4) ==="
 echo "Flashing boot.img (mmcblk0p3) and userdata.img (mmcblk0p15)..."
 echo "Android /system (mmcblk0p10) is NOT modified."
 fastboot flash boot boot.img
@@ -155,24 +218,27 @@ EOF
 chmod 755 "$FBKIT/flash.sh"
 
 cat > "$FBKIT/README.txt" << 'EOF'
-Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v3)
+Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v4)
 =======================================================================
 
 Что входит:
 - Автономная загрузка postmarketOS v25.06 (Alpine 3.22, OpenRC) с раздела userdata (mmcblk0p15)
 - Проверенное ядро 3.4.0-FXP (boot.img -> mmcblk0p3); раздел Android /system (mmcblk0p10) не затрагивается
+- Стабильная работа без ребутов: собственный открытый демон miro-rmt-storage обслуживает запросы модема (/boot/modem_fs1, fs2, fsg) и отпускает wakelock
 - Живые логи загрузки (miro-fbcon) и правильная цветопередача дисплея (libmiro_fb_fix.so)
 - ZRAM 192 МБ (05-miro-zram.start) + VM-оптимизация (vm.swappiness=80)
 - XFCE 4.20 (Whisker Menu, Thunar, Mousepad, xfce4-terminal, Ristretto, диспетчер задач, настройки)
+- Рабочие кнопки Перезагрузка и Выключение в меню Log out user (polkit org.xfce.session.*)
+- Скрыт пустой XFCE PolicyKit Agent при старте
+- Обои в режиме Scaled (вписываются в 320x480 без обрезки) + живое зеркало monitor0 -> monitordefault в miro-winfit.py для корректной смены обоев из настроек
+- Удобная прокрутка списков без перетаскивания окон (-GtkWidget-window-dragging: false, широкие скроллбары, GTK_OVERLAY_SCROLLING=0)
 - Лёгкий софт: NetSurf (браузер), Zathura (PDF), mpg123 (аудиоплеер), xdotool
 - Рабочий Wi-Fi (bcmdhd BCM4330B1) через NetworkManager (nm-applet)
-- Тач-экранная клавиатура (miro-kbd.py)
-- Тач-экран входа/блокировки (miro-lock.py) и управление питанием (miro-powerd.py)
+- Тач-экранная клавиатура (miro-kbd.py), экран входа/блокировки (miro-lock.py) и управление питанием (miro-powerd.py)
 - Автосон с предварительным затемнением, ползунок яркости и процент батареи в панели (power-manager-plugin), LED-индикация заряда/батареи
 - Нижние сенсорные кнопки: Назад (Alt+Left / удерж. Esc), Домой (Whisker Menu / удерж. рабочий стол), Меню (клавиатура miro-kbd / удерж. Menu)
 - Звук (ALSA + PulseAudio, miro_out), аппаратные кнопки громкости и автопереключение наушников 3.5 мм
 - Передача файлов по USB: SFTP, автомонтирование 2 ГБ FAT32 в /home/user/Storage и переключатель USB Mode (RNDIS <-> USB Flash Drive)
-- Тач-оптимизация под экран 320x480: одиночный тап, компактный GTK3 CSS и автоподгонка окон (miro-winfit.py)
 - Постоянные фиксы совместимости с Linux 3.4 (libmiro_compat.so, libmiro_nm_fix.so)
 - Временный отладочный порт telnetd (2323) отключён
 
@@ -182,7 +248,7 @@ Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v3)
 - SSH/SFTP по USB (RNDIS): ssh user@172.16.42.1 (хост-ключи SSH генерируются заново при первой загрузке)
 
 Личные данные удалены:
-- Сохранённые сети Wi-Fi, пользовательский SSH authorized_keys, ключи хоста SSH, содержимое /home/user/Storage, кэши браузера и логи удалены из образа.
+- Сохранённые сети Wi-Fi, пользовательский SSH authorized_keys, ключи хоста SSH, содержимое /home/user/Storage, личные пути обоев, кэши браузера и логи удалены из образа.
 
 Прошивка через Fastboot:
 1. Переведите телефон в режим Fastboot (выключить -> зажать Vol+ -> подключить USB).
@@ -192,8 +258,8 @@ Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v3)
 EOF
 
 echo "=== 5. Pack Fastboot ZIP ==="
-rm -f "$OUTDIR/xperia-miro-pmos-xfce-v3-fastboot.zip"
-(cd "$FBKIT" && zip -r -6 "$OUTDIR/xperia-miro-pmos-xfce-v3-fastboot.zip" boot.img userdata.img flash.bat flash.sh README.txt)
+rm -f "$OUTDIR/xperia-miro-pmos-xfce-v4-fastboot.zip"
+(cd "$FBKIT" && zip -r -6 "$OUTDIR/xperia-miro-pmos-xfce-v4-fastboot.zip" boot.img userdata.img flash.bat flash.sh README.txt)
 
 echo "=== 6. Build TWRP/CWM Recovery ZIP ==="
 tar --numeric-owner -cpzf "$RCKIT/rootfs.tar.gz" -C "$ROOTFS" .
@@ -212,8 +278,8 @@ ui_print() {
 }
 
 ui_print "=== Sony Xperia Miro (ST23i) ==="
-ui_print "postmarketOS v25.06 + XFCE 4.20 (v3)"
-ui_print "ZRAM | Auto-sleep | VKeys | NetSurf"
+ui_print "postmarketOS v25.06 + XFCE 4.20 (v4)"
+ui_print "Stable modem | Logout | Wallpaper | Scroll"
 ui_print " "
 
 ui_print "- Unmounting /data (mmcblk0p15)..."
@@ -294,14 +360,14 @@ chmod 755 "$RCKIT/META-INF/com/google/android/update-binary"
 sh -n "$RCKIT/META-INF/com/google/android/update-binary"
 echo "UPDATE_BINARY_SYNTAX_OK"
 
-rm -f "$OUTDIR/xperia-miro-pmos-xfce-v3-recovery.zip"
-(cd "$RCKIT" && zip -0 "$OUTDIR/xperia-miro-pmos-xfce-v3-recovery.zip" rootfs.tar.gz && zip -r -6 "$OUTDIR/xperia-miro-pmos-xfce-v3-recovery.zip" boot.img META-INF)
+rm -f "$OUTDIR/xperia-miro-pmos-xfce-v4-recovery.zip"
+(cd "$RCKIT" && zip -0 "$OUTDIR/xperia-miro-pmos-xfce-v4-recovery.zip" rootfs.tar.gz && zip -r -6 "$OUTDIR/xperia-miro-pmos-xfce-v4-recovery.zip" boot.img META-INF)
 
 echo "=== 7. Verify archives & checksums ==="
-unzip -t "$OUTDIR/xperia-miro-pmos-xfce-v3-fastboot.zip" | tail -n 5
-unzip -t "$OUTDIR/xperia-miro-pmos-xfce-v3-recovery.zip" | tail -n 5
+unzip -t "$OUTDIR/xperia-miro-pmos-xfce-v4-fastboot.zip" | tail -n 5
+unzip -t "$OUTDIR/xperia-miro-pmos-xfce-v4-recovery.zip" | tail -n 5
 
-(cd "$OUTDIR" && sha256sum *.zip > SHA256SUMS.txt && sha256sum xperia-miro-pmos-xfce-v3-fastboot.zip xperia-miro-pmos-xfce-v3-recovery.zip > SHA256SUMS-v3.txt)
+(cd "$OUTDIR" && sha256sum *.zip > SHA256SUMS.txt && sha256sum xperia-miro-pmos-xfce-v4-fastboot.zip xperia-miro-pmos-xfce-v4-recovery.zip > SHA256SUMS-v4.txt)
 cat "$OUTDIR/SHA256SUMS.txt"
 ls -lh "$OUTDIR"
 

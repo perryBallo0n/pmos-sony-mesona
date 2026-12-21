@@ -30,7 +30,7 @@
     touch /var/log/miro-lock.log && chown user:user /var/log/miro-lock.log
     su - user -c 'export DISPLAY=:0 HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_RUNTIME_DIR=/tmp/runtime-user LD_PRELOAD=/usr/local/lib/libmiro_compat.so; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; setsid python3 /usr/local/bin/miro-lock.py --start-locked </dev/null >/var/log/miro-lock.log 2>&1 &'
     sleep 0.3
-    su - user -c 'export DISPLAY=:0 HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_RUNTIME_DIR=/tmp/runtime-user LD_PRELOAD=/usr/local/lib/libmiro_compat.so; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; exec dbus-run-session startxfce4' >/var/log/xfce-session.log 2>&1 &
+    su - user -c 'export DISPLAY=:0 HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_RUNTIME_DIR=/tmp/runtime-user LD_PRELOAD=/usr/local/lib/libmiro_compat.so GTK_OVERLAY_SCROLLING=0; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; exec dbus-run-session startxfce4' >/var/log/xfce-session.log 2>&1 &
   else
     echo "[miro-gui] ERROR: X0 socket did not appear"
   fi

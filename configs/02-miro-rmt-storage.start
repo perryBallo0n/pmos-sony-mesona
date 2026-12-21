@@ -1,0 +1,12 @@
+#!/bin/sh
+if [ -r /sys/class/misc/rmt_storage/dev ] && [ ! -c /dev/rmt_storage ]; then
+  IFS=: read -r MAJ MIN < /sys/class/misc/rmt_storage/dev
+  if [ -n "$MAJ" ] && [ -n "$MIN" ]; then
+    mknod -m 660 /dev/rmt_storage c "$MAJ" "$MIN"
+  fi
+fi
+
+if [ -x /usr/local/sbin/miro-rmt-storage ] && ! pidof miro-rmt-storage >/dev/null 2>&1; then
+  setsid /usr/local/sbin/miro-rmt-storage </dev/null >/var/log/miro-rmt-storage.log 2>&1 &
+fi
+exit 0

@@ -12,11 +12,16 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ---
 
-## Что работает / Features (v3)
+## Что работает / Features (v4)
+- **Стабильная работа без ребутов**: собственный открытый C-демон **`miro-rmt-storage`** обслуживает запросы модема (`/boot/modem_fs1`, `fs2`, `fsg`), возвращает `RMT_STORAGE_SEND_STATUS` (`rc=0`) и отпускает `wakelock "rmt_storage"`.
 - **Автономная загрузка** с раздела `userdata` (`mmcblk0p15`, `711.6M` usable ext4) и ядра `boot.img` (`mmcblk0p3`). Раздел Android `/system` (`mmcblk0p10`) **не затрагивается**.
 - **Живые логи загрузки** (`miro-fbcon`) и исправленная цветопередача `msm_fb` (`libmiro_fb_fix.so`).
 - **ZRAM 192 МБ** (`05-miro-zram.start`, приоритет `100`, `vm.swappiness=80`, `vm.page-cluster=0`).
 - **XFCE 4.20**: Whisker Menu, Thunar, Mousepad, xfce4-terminal, Ristretto, Task Manager, App Finder, `xarchiver`, `xfce4-screenshooter`, `xfce4-notifyd`, `xfce4-clipman-plugin`, `xfce4-power-manager`.
+- **Рабочие кнопки Перезагрузка и Выключение** в меню `Log out user` (polkit `org.xfce.session.*`).
+- **Скрыт пустой XFCE PolicyKit Agent** (`~/.config/autostart/xfce-polkit.desktop`).
+- **Корректная смена и масштабирование обоев**: режим `Scaled` (`image-style=4`, вписываются в `320×480` без обрезки) + живое зеркало `monitor0 → monitordefault` в `miro-winfit.py`.
+- **Удобная прокрутка списков без перетаскивания окон**: `-GtkWidget-window-dragging: false`, широкие постоянные скроллбары (`14×28`), `GTK_OVERLAY_SCROLLING=0`, `DndDragThreshold=28`.
 - **Лёгкие приложения**: **NetSurf** (браузер), **Zathura** (PDF via poppler), **mpg123** (аудиоплеер), **xdotool**.
 - **Wi-Fi (`bcmdhd` BCM4330B1)** через `NetworkManager` / `nm-applet` с рабочими секретами (`gnome-keyring-daemon`) и RTNL-фильтром для Linux 3.4 (`libmiro_nm_fix.so`).
 - **Экран входа/блокировки** (`miro-lock.py` + setuid `miro-checkpw`) и **кнопка питания** (сон/пробуждение, `miro-powerd.py`).
@@ -49,7 +54,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ## Установка / Installation
 
-### Способ 1: Fastboot (`xperia-miro-pmos-xfce-v3-fastboot.zip`)
+### Способ 1: Fastboot (`xperia-miro-pmos-xfce-v4-fastboot.zip`)
 1. Переведите телефон в режим **Fastboot**: выключите → зажмите **Vol+** → подключите USB (синий светодиод).
 2. Распакуйте архив и запустите:
    - Windows: `flash.bat`
@@ -62,9 +67,9 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
      ```
 3. Дождитесь экрана входа и введите PIN `147147` + `OK`.
 
-### Способ 2: TWRP / CWM Recovery (`xperia-miro-pmos-xfce-v3-recovery.zip`)
+### Способ 2: TWRP / CWM Recovery (`xperia-miro-pmos-xfce-v4-recovery.zip`)
 1. Скопируйте архив на SD-карту и перезагрузитесь в Recovery.
-2. Установите `xperia-miro-pmos-xfce-v3-recovery.zip` (скрипт сам отформатирует `mmcblk0p15` в Linux 3.4 ext4 без `metadata_csum`/`64bit`, распакует `rootfs.tar.gz` и прошьёт `boot.img` в `mmcblk0p3`).
+2. Установите `xperia-miro-pmos-xfce-v4-recovery.zip` (скрипт сам отформатирует `mmcblk0p15` в Linux 3.4 ext4 без `metadata_csum`/`64bit`, распакует `rootfs.tar.gz` и прошьёт `boot.img` в `mmcblk0p3`).
 3. Выберите **Reboot System**.
 
 ### Возврат в Android / Returning to Android
@@ -73,7 +78,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 ---
 
 ## Структура репозитория / Repository Layout
-- `src/` — C-исходники и скрипты кросс-компиляции (`libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `miro-checkpw`, `miro-fbcon`).
+- `src/` — C-исходники и скрипты кросс-компиляции (`miro-rmt-storage.c`, `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `miro-checkpw`, `miro-fbcon`).
 - `scripts/` — Python/shell-демоны и скрипты сборки (`miro-powerd.py`, `miro-lock.py`, `miro-kbd.py`, `miro-usb-mode`, `miro-usb-gui.py`, `miro-winfit.py`, `build_boot_final.py`, `build_firmware.sh`).
 - `configs/` — OpenRC `local.d`, `miro-powerd.conf`, Xorg, Polkit, doas, ALSA/PulseAudio, GTK3 CSS и XFCE XML-конфиги.
 

@@ -1,6 +1,6 @@
 /* Compact GTK3 styling for Sony Xperia Miro (320x480) */
 * {
-  -GtkWidget-window-dragging: true;
+  -GtkWidget-window-dragging: false;
 }
 
 window, dialog, messagedialog {
@@ -49,8 +49,14 @@ treeview.view {
 }
 
 scrollbar slider {
-  min-width: 8px;
-  min-height: 8px;
+  min-width: 14px;
+  min-height: 28px;
+  border-radius: 6px;
+}
+
+scrollbar.horizontal slider {
+  min-width: 28px;
+  min-height: 14px;
 }
 
 dialog .dialog-vbox > box,
