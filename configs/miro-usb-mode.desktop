@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=USB Mode
+Comment=Switch USB between Network (SSH/SFTP) and Flash Drive (2 GB)
+Exec=/usr/local/bin/miro-usb-gui.py
+Icon=drive-removable-media-usb
+Terminal=false
+Categories=System;Settings;

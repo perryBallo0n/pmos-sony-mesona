@@ -1,0 +1,19 @@
+#!/bin/sh
+mkdir -p /dev/snd
+[ -c /dev/snd/controlC0 ] || mknod -m 660 /dev/snd/controlC0 c 116 0
+[ -c /dev/snd/pcmC0D0p ]  || mknod -m 660 /dev/snd/pcmC0D0p  c 116 16
+[ -c /dev/snd/pcmC0D0c ]  || mknod -m 660 /dev/snd/pcmC0D0c  c 116 24
+[ -c /dev/snd/timer ]     || mknod -m 660 /dev/snd/timer     c 116 33
+[ -c /dev/msm_snd ]       || mknod -m 660 /dev/msm_snd       c 10 41
+chown root:audio /dev/snd/controlC0 /dev/snd/pcmC0D0p /dev/snd/pcmC0D0c /dev/snd/timer /dev/msm_snd 2>/dev/null || true
+chmod 660 /dev/snd/* /dev/msm_snd 2>/dev/null || true
+
+DEV=6
+if [ -r /sys/class/switch/h2w/state ]; then
+  st=$(cat /sys/class/switch/h2w/state 2>/dev/null || echo 0)
+  [ "$st" != "0" ] && DEV=3
+fi
+amixer -c 0 cset name='device' "${DEV},0,1" >/dev/null 2>&1 || true
+amixer -c 0 cset name='Device Volume' "${DEV},6" >/dev/null 2>&1 || true
+amixer -c 0 cset name='PCM Playback Volume' 8 >/dev/null 2>&1 || true
+exit 0

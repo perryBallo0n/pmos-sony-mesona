@@ -1,0 +1,5 @@
+#!/bin/sh
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null || true
+[ -f /var/log/rc.log ] && mv -f /var/log/rc.log /var/log/rc.log.prev 2>/dev/null || true
+/usr/local/bin/miro-fbcon
+exit 0

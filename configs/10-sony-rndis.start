@@ -1,0 +1,54 @@
+#!/bin/sh
+chmod 666 /dev/fb0 /dev/input/event* 2>/dev/null || true
+if ! ifconfig rndis0 2>/dev/null | grep -q "172.16.42.1"; then
+  if [ -d /sys/class/android_usb/android0 ]; then
+    echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+    echo Sony > /sys/class/android_usb/android0/f_rndis/manufacturer 2>/dev/null || true
+    echo 0fce > /sys/class/android_usb/android0/f_rndis/vendorID 2>/dev/null || true
+    echo 1 > /sys/class/android_usb/android0/f_rndis/wceis 2>/dev/null || true
+    echo 0fce > /sys/class/android_usb/android0/idVendor 2>/dev/null || true
+    echo 7146 > /sys/class/android_usb/android0/idProduct 2>/dev/null || true
+    echo rndis > /sys/class/android_usb/android0/functions 2>/dev/null || true
+    echo 224 > /sys/class/android_usb/android0/bDeviceClass 2>/dev/null || true
+    echo 1 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+  fi
+  ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
+fi
+echo "01 6 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+echo "01 5 1" > /sys/class/led/fih_led/control 2>/dev/null || true
+
+(
+  exec >/var/log/miro-wifi.log 2>&1
+  echo "[miro-wifi] starting"
+  echo 0 > /sys/module/bcmdhd/parameters/op_mode 2>/dev/null || true
+  rfkill unblock wifi 2>/dev/null || true
+  FW="/lib/firmware/bcmdhd/fw_bcmdhd.bin"
+  printf "%s" "$FW" > /sys/module/bcmdhd/parameters/firmware_path 2>/dev/null || true
+  if ! ip link set wlan0 up 2>&1; then
+    sleep 1
+    printf "%s" "$FW" > /sys/module/bcmdhd/parameters/firmware_path 2>/dev/null || true
+    ip link set wlan0 up 2>&1
+  fi
+  echo "[miro-wifi] wlan0 up rc=$?"
+  pidof udevd >/dev/null 2>&1 || /sbin/udevd --daemon
+  sleep 1
+  udevadm trigger --subsystem-match=net 2>/dev/null || true
+  udevadm settle --timeout=5 2>/dev/null || true
+  i=0
+  while [ $i -lt 15 ]; do
+    if nmcli device status >/dev/null 2>&1; then
+      nmcli device set wlan0 managed yes >/dev/null 2>&1 || true
+      break
+    fi
+    sleep 1
+    i=$((i+1))
+  done
+  sleep 12
+  if nmcli -t -f DEVICE,STATE dev 2>/dev/null | grep -q '^wlan0:unmanaged'; then
+    echo "[miro-wifi] wlan0 still unmanaged, restarting networkmanager"
+    rc-service networkmanager restart >/dev/null 2>&1 || true
+  fi
+  echo "[miro-wifi] done"
+) &
+/usr/local/bin/miro-usb-mode mount >/dev/null 2>&1 || true
+exit 0

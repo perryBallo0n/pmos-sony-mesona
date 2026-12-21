@@ -1,0 +1,38 @@
+#!/bin/sh
+(
+  exec >/var/log/miro-gui.log 2>&1
+  echo "[miro-gui] starting at $(date)"
+  chmod 666 /dev/fb0 /dev/input/event* 2>/dev/null || true
+  if ! pidof msm-fb-refresher >/dev/null 2>&1; then
+    /usr/bin/msm-fb-refresher --loop &
+    sleep 1
+  fi
+  if ! pidof udevd >/dev/null 2>&1; then
+    /sbin/udevd --daemon
+    sleep 1
+  fi
+  udevadm trigger --subsystem-match=input 2>/dev/null || true
+  udevadm settle --timeout=5 2>/dev/null || true
+  rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 /tmp/miro-powerd.pid /tmp/miro-lock.pid /tmp/miro-lock.state /tmp/miro-kbd.pid /tmp/miro-winfit.pid
+  pkill miro-fbcon 2>/dev/null || true
+  sleep 0.2
+  LD_PRELOAD=/usr/local/lib/libmiro_fb_fix.so /usr/libexec/Xorg :0 -logfile /var/log/Xorg.0.log -nolisten tcp -sharevts -novtswitch &
+  i=0
+  while [ $i -lt 25 ]; do
+    [ -S /tmp/.X11-unix/X0 ] && break
+    sleep 1
+    i=$((i+1))
+  done
+  if [ -S /tmp/.X11-unix/X0 ]; then
+    sleep 0.5
+    echo "[miro-gui] X0 ready, starting powerd, login lock, and XFCE 4.20"
+    setsid python3 /usr/local/bin/miro-powerd.py </dev/null >/var/log/miro-powerd.log 2>&1 &
+    touch /var/log/miro-lock.log && chown user:user /var/log/miro-lock.log
+    su - user -c 'export DISPLAY=:0 HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_RUNTIME_DIR=/tmp/runtime-user LD_PRELOAD=/usr/local/lib/libmiro_compat.so; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; setsid python3 /usr/local/bin/miro-lock.py --start-locked </dev/null >/var/log/miro-lock.log 2>&1 &'
+    sleep 0.3
+    su - user -c 'export DISPLAY=:0 HOME=/home/user XDG_CONFIG_HOME=/home/user/.config XDG_RUNTIME_DIR=/tmp/runtime-user LD_PRELOAD=/usr/local/lib/libmiro_compat.so; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"; exec dbus-run-session startxfce4' >/var/log/xfce-session.log 2>&1 &
+  else
+    echo "[miro-gui] ERROR: X0 socket did not appear"
+  fi
+) &
+exit 0

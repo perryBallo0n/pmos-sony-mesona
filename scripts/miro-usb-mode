@@ -1,0 +1,97 @@
+#!/bin/sh
+STORAGE_DEV="/dev/mmcblk0p16"
+MNT="/home/user/Storage"
+USB="/sys/class/android_usb/android0"
+LUN="$USB/f_mass_storage/lun"
+
+is_mounted() {
+  grep -q " $MNT " /proc/mounts 2>/dev/null
+}
+
+do_mount() {
+  lun_file="$(cat "$LUN/file" 2>/dev/null || true)"
+  case "$lun_file" in
+    *mmcblk0p16*)
+      echo "BUSY_EXPORTED"
+      return 1
+      ;;
+  esac
+  mkdir -p "$MNT"
+  chown user:user "$MNT" 2>/dev/null || true
+  if ! is_mounted; then
+    if ! mount -t vfat -o uid=10000,gid=10000,utf8,fmask=0022,dmask=0022 "$STORAGE_DEV" "$MNT" 2>&1; then
+      echo "ERROR: mount failed"
+      return 1
+    fi
+  fi
+  echo "MOUNTED=yes"
+  return 0
+}
+
+do_ums() {
+  sync
+  if is_mounted; then
+    if ! umount "$MNT" 2>/dev/null; then
+      echo "ERROR: Close files in Storage first"
+      return 1
+    fi
+  fi
+  echo 0 > "$USB/enable" 2>/dev/null || true
+  echo 0fce > "$USB/idVendor" 2>/dev/null || true
+  echo e146 > "$USB/idProduct" 2>/dev/null || true
+  echo 0 > "$USB/bDeviceClass" 2>/dev/null || true
+  echo mass_storage > "$USB/functions" 2>/dev/null || true
+  echo 0 > "$LUN/ro" 2>/dev/null || true
+  echo "$STORAGE_DEV" > "$LUN/file" 2>/dev/null || {
+    echo "ERROR: failed to export LUN"
+    return 1
+  }
+  echo 1 > "$USB/enable" 2>/dev/null || true
+  echo "MODE=mass_storage"
+  return 0
+}
+
+do_rndis() {
+  echo "" > "$LUN/file" 2>/dev/null || true
+  sleep 0.2
+  echo 0 > "$USB/enable" 2>/dev/null || true
+  echo Sony > "$USB/f_rndis/manufacturer" 2>/dev/null || true
+  echo 0fce > "$USB/f_rndis/vendorID" 2>/dev/null || true
+  echo 1 > "$USB/f_rndis/wceis" 2>/dev/null || true
+  echo 0fce > "$USB/idVendor" 2>/dev/null || true
+  echo 7146 > "$USB/idProduct" 2>/dev/null || true
+  echo 224 > "$USB/bDeviceClass" 2>/dev/null || true
+  echo rndis > "$USB/functions" 2>/dev/null || true
+  echo 1 > "$USB/enable" 2>/dev/null || true
+  sleep 0.5
+  ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
+  do_mount >/dev/null 2>&1 || true
+  echo "MODE=rndis"
+  return 0
+}
+
+do_status() {
+  mode="$(cat "$USB/functions" 2>/dev/null || echo unknown)"
+  state="$(cat "$USB/state" 2>/dev/null || echo unknown)"
+  lun="$(cat "$LUN/file" 2>/dev/null || true)"
+  if is_mounted; then
+    mnt="yes"
+  else
+    mnt="no"
+  fi
+  echo "MODE=$mode"
+  echo "STATE=$state"
+  echo "LUN=$lun"
+  echo "MOUNTED=$mnt"
+}
+
+case "${1:-status}" in
+  mount)  do_mount ;;
+  ums)    do_ums ;;
+  rndis)  do_rndis ;;
+  status) do_status ;;
+  *)
+    echo "Usage: $0 {status|mount|ums|rndis}"
+    exit 1
+    ;;
+esac
