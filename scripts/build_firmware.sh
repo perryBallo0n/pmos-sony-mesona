@@ -11,7 +11,7 @@ FBKIT="$WORK/fastboot_kit"
 RCKIT="$WORK/recovery_kit"
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 NATIVE_DIR=${MIRO_NATIVE_DIR:-"$REPO/build/miro-runtime"}
-NATIVE_PROGRAMS="miro-powerd miro-lock miro-kbd miro-usb-gui miro-winfit"
+NATIVE_PROGRAMS="miro-powerd miro-power-menu miro-restart2 miro-lock miro-kbd miro-usb-gui miro-winfit"
 
 for name in $NATIVE_PROGRAMS; do
   if ! LC_ALL=C readelf -h "$NATIVE_DIR/$name" | grep -Eq 'Machine:[[:space:]]+ARM$' ||
@@ -34,10 +34,19 @@ echo "=== 2. Extract & sanitize rootfs ==="
 rm -rf "$WORK"
 mkdir -p "$ROOTFS" "$FBKIT" "$RCKIT"
 tar --numeric-owner -xpf "$RAW_TAR" -C "$ROOTFS"
+mkdir -p "$ROOTFS/usr/local/libexec" "$ROOTFS/usr/local/sbin" "$ROOTFS/etc/doas.d" \
+  "$ROOTFS/etc/init.d" "$ROOTFS/etc/runlevels/shutdown"
 for name in $NATIVE_PROGRAMS; do
-  install -m 0755 "$NATIVE_DIR/$name" "$ROOTFS/usr/local/bin/$name"
-  rm -f "$ROOTFS/usr/local/bin/$name.py"
+  case $name in miro-restart2) location=libexec;; *) location=bin;; esac
+  install -m 0755 "$NATIVE_DIR/$name" "$ROOTFS/usr/local/$location/$name"
+  rm -f "$ROOTFS/usr/local/$location/$name.py"
 done
+install -m 0755 "$REPO/scripts/miro-request-reboot" "$ROOTFS/usr/local/libexec/"
+install -m 0755 "$REPO/scripts/miro-reboot-recovery" "$REPO/scripts/miro-reboot-bootloader" "$ROOTFS/usr/local/sbin/"
+install -m 0755 "$REPO/scripts/miro-reboot-target" "$ROOTFS/etc/init.d/"
+ln -sfn /etc/init.d/miro-reboot-target "$ROOTFS/etc/runlevels/shutdown/miro-reboot-target"
+install -m 0640 "$REPO/configs/30-miro-power-menu.conf" "$ROOTFS/etc/doas.d/"
+install -m 0644 "$REPO/configs/miro-power-menu.desktop" "$ROOTFS/usr/share/applications/"
 install -m 0755 "$REPO/configs/20-openbox-gui.start" "$ROOTFS/etc/local.d/20-openbox-gui.start"
 install -m 0755 "$REPO/scripts/miro-kbd-toggle" "$REPO/scripts/xflock4" "$ROOTFS/usr/local/bin/"
 install -m 0644 "$REPO/configs/miro-winfit.desktop" "$ROOTFS/etc/xdg/autostart/miro-winfit.desktop"
@@ -135,6 +144,14 @@ for f in \
   usr/local/bin/miro-kbd \
   usr/local/bin/miro-lock \
   usr/local/bin/miro-powerd \
+  usr/local/bin/miro-power-menu \
+  usr/local/libexec/miro-restart2 \
+  usr/local/libexec/miro-request-reboot \
+  usr/local/sbin/miro-reboot-recovery \
+  usr/local/sbin/miro-reboot-bootloader \
+  etc/init.d/miro-reboot-target \
+  etc/doas.d/30-miro-power-menu.conf \
+  usr/share/applications/miro-power-menu.desktop \
   usr/local/bin/xflock4 \
   usr/local/lib/libmiro_fb_fix.so \
   usr/local/lib/libmiro_compat.so \

@@ -21,6 +21,8 @@ build() {
 }
 
 build miro-powerd
+build miro-power-menu gtk+-3.0
+build miro-restart2
 build miro-lock x11 cairo
 build miro-kbd x11 xtst cairo
 build miro-usb-gui x11 cairo
