@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+src=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+out=${1:-build/miro-runtime}
+cc=${CC:-cc}
+pc=${PKG_CONFIG:-pkg-config}
+mkdir -p "$out"
+
+build() {
+    name=$1
+    shift
+    cflags=
+    libs=
+    if [ "$#" -gt 0 ]; then
+        cflags=$("$pc" --cflags "$@")
+        libs=$("$pc" --libs "$@")
+    fi
+    $cc -std=c11 -O2 -Wall -Wextra ${CPPFLAGS:-} ${CFLAGS:-} $cflags \
+        "$src/$name.c" ${LDFLAGS:-} -o "$out/$name" $libs -lm
+}
+
+build miro-powerd
+build miro-lock x11 cairo
+build miro-kbd x11 xtst cairo
+build miro-usb-gui x11 cairo
+sh "$src/build_winfit.sh" "$out/miro-winfit"

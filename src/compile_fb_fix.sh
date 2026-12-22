@@ -18,5 +18,3 @@ chroot "$NATIVE" /usr/bin/armv7-alpine-linux-musleabihf-gcc \
 cp "$NATIVE/tmp/libmiro_fb_fix.so" "$SCRATCH/libmiro_fb_fix.so"
 file "$SCRATCH/libmiro_fb_fix.so"
 ls -la "$SCRATCH/libmiro_fb_fix.so"
-python3 -m py_compile "$SCRATCH/miro-lock.py" "$SCRATCH/miro-powerd.py"
-echo "PY_COMPILE_OK"

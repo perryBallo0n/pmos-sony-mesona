@@ -2,5 +2,5 @@
 if [ -f /tmp/miro-kbd.pid ] && kill -0 "$(cat /tmp/miro-kbd.pid)" 2>/dev/null; then
   kill -USR1 "$(cat /tmp/miro-kbd.pid)"
 else
-  DISPLAY=:0 /usr/local/bin/miro-kbd.py --show </dev/null >/tmp/miro-kbd.log 2>&1 &
+  DISPLAY=:0 /usr/local/bin/miro-kbd --show </dev/null >/tmp/miro-kbd.log 2>&1 &
 fi

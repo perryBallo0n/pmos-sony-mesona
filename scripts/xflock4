@@ -6,4 +6,4 @@ if [ -f /tmp/miro-lock.pid ]; then
     exit 0
   fi
 fi
-DISPLAY="${DISPLAY:-:0}" /usr/local/bin/miro-lock.py --start-locked >/var/log/miro-lock.log 2>&1 &
+DISPLAY="${DISPLAY:-:0}" /usr/local/bin/miro-lock --start-locked >/var/log/miro-lock.log 2>&1 &
