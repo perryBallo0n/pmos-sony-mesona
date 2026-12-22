@@ -20,7 +20,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 - **XFCE 4.20**: Whisker Menu, Thunar, Mousepad, xfce4-terminal, Ristretto, Task Manager, App Finder, `xarchiver`, `xfce4-screenshooter`, `xfce4-notifyd`, `xfce4-clipman-plugin`, `xfce4-power-manager`.
 - **Рабочие кнопки Перезагрузка и Выключение** в меню `Log out user` (polkit `org.xfce.session.*`).
 - **Скрыт пустой XFCE PolicyKit Agent** (`~/.config/autostart/xfce-polkit.desktop`).
-- **Корректная смена и масштабирование обоев**: режим `Scaled` (`image-style=4`, вписываются в `320×480` без обрезки) + живое зеркало `monitor0 → monitordefault` в `miro-winfit.py`.
+- **Корректная смена и масштабирование обоев**: режим `Scaled` (`image-style=4`, вписываются в `320×480` без обрезки) + синхронизация `monitor0 → monitordefault` утилитой `miro-winfit`.
 - **Удобная прокрутка списков без перетаскивания окон**: `-GtkWidget-window-dragging: false`, широкие постоянные скроллбары (`14×28`), `GTK_OVERLAY_SCROLLING=0`, `DndDragThreshold=28`.
 - **Лёгкие приложения**: **NetSurf** (браузер), **Zathura** (PDF via poppler), **mpg123** (аудиоплеер), **xdotool**.
 - **Wi-Fi (`bcmdhd` BCM4330B1)** через `NetworkManager` / `nm-applet` с рабочими секретами (`gnome-keyring-daemon`) и RTNL-фильтром для Linux 3.4 (`libmiro_nm_fix.so`).
@@ -28,7 +28,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 - **Автосон и питание**: предварительное затемнение перед сном (`IDLE_TIMEOUT=120s`, от USB `300s`, настройка в `/etc/miro-powerd.conf`), уважение XFCE Presentation Mode, ползунок яркости и процент батареи в панели (`power-manager-plugin`), LED-индикация заряда/батареи (зелёный ≥90% на зарядке, жёлтый 15–89%, красный <15%, мигающий красный при разряде ≤15%).
 - **Звук**: ALSA `/dev/snd/*` + **PulseAudio** (`miro_out`, `enable-memfd = no`), аппаратные кнопки громкости (`±4 dB`) и автопереключение динамик ↔ наушники 3.5 мм.
 - **Передача файлов по USB**: SFTP, автомонтирование 2.0 ГБ FAT32 (`mmcblk0p16`) в `/home/user/Storage` и GUI-переключатель **USB Mode** (`0fce:7146` RNDIS ↔ `0fce:e146` USB Flash Drive).
-- **Тач-оптимизация под 320×480**: экранная клавиатура (`miro-kbd.py`), одиночный тап в Thunar/на рабочем столе, компактный GTK3 CSS и автоподгонка окон (`miro-winfit.py`).
+- **Тач-оптимизация под 320×480**: экранная клавиатура (`miro-kbd.py`), одиночный тап в Thunar/на рабочем столе, компактный GTK3 CSS и автоподгонка окон (`miro-winfit`).
 - **Постоянные фиксы совместимости с Linux 3.4**: `libmiro_compat.so` (`statx`, `faccessat`, `getrandom`, `getentropy`), `libmiro_nm_fix.so` (`sd_uid_get_sessions`, RTNL attribute sanitizer), `libmiro_fb_fix.so` (`msm_fb` RGBA + фильтр нижних сенсорных кнопок).
 
 ---
@@ -79,7 +79,11 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ## Структура репозитория / Repository Layout
 - `src/` — C-исходники и скрипты кросс-компиляции (`miro-rmt-storage.c`, `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `miro-checkpw`, `miro-fbcon`).
-- `scripts/` — Python/shell-демоны и скрипты сборки (`miro-powerd.py`, `miro-lock.py`, `miro-kbd.py`, `miro-usb-mode`, `miro-usb-gui.py`, `miro-winfit.py`, `build_boot_final.py`, `build_firmware.sh`).
+- `scripts/` — Python/shell-демоны и скрипты сборки (`miro-powerd.py`, `miro-lock.py`, `miro-kbd.py`, `miro-usb-mode`, `miro-usb-gui.py`, `build_boot_final.py`, `build_firmware.sh`).
 - `configs/` — OpenRC `local.d`, `miro-powerd.conf`, Xorg, Polkit, doas, ALSA/PulseAudio, GTK3 CSS и XFCE XML-конфиги.
+
+### Сборка `miro-winfit`
+
+В окружении Alpine ARMv7 нужны `build-base`, `pkgconf`, `libx11-dev` и `xfconf-dev`. Из корня репозитория: `sh src/build_winfit.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для sysroot ARMv7/musl. Сборщик прошивки берёт бинарник `./miro-winfit` или путь из `MIRO_WINFIT_BIN`.
 
 Личные данные (пароли Wi-Fi, SSH-ключи, содержимое `/home/user/Storage`, кэши и логи) из образов и репозитория удалены.

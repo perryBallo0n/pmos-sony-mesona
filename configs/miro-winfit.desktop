@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Miro Window Fitter
-Exec=/usr/local/bin/miro-winfit.py
+Exec=/usr/local/bin/miro-winfit
 OnlyShowIn=XFCE;
 Terminal=false
 Hidden=false

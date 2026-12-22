@@ -9,6 +9,14 @@ WORK=/tmp/pmos_release
 ROOTFS="$WORK/rootfs"
 FBKIT="$WORK/fastboot_kit"
 RCKIT="$WORK/recovery_kit"
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+WINFIT=${MIRO_WINFIT_BIN:-"$REPO/miro-winfit"}
+
+if ! LC_ALL=C readelf -h "$WINFIT" | grep -Eq 'Machine:[[:space:]]+ARM$' ||
+   ! LC_ALL=C readelf -l "$WINFIT" | grep -Fq '/lib/ld-musl-armhf.so.1'; then
+  echo "Build the ARMv7/musl miro-winfit binary and set MIRO_WINFIT_BIN." >&2
+  exit 1
+fi
 
 echo "=== 1. Test raw tarball ==="
 tar -tf "$RAW_TAR" >/dev/null
@@ -18,7 +26,9 @@ echo "=== 2. Extract & sanitize rootfs ==="
 rm -rf "$WORK"
 mkdir -p "$ROOTFS" "$FBKIT" "$RCKIT"
 tar --numeric-owner -xpf "$RAW_TAR" -C "$ROOTFS"
-rm -f "$RAW_TAR"
+install -m 0755 "$WINFIT" "$ROOTFS/usr/local/bin/miro-winfit"
+install -m 0644 "$REPO/configs/miro-winfit.desktop" "$ROOTFS/etc/xdg/autostart/miro-winfit.desktop"
+rm -f "$ROOTFS/usr/local/bin/miro-winfit.py" "$RAW_TAR"
 
 # Remove personal credentials, device host keys, caches, logs, backups
 rm -f "$ROOTFS"/etc/NetworkManager/system-connections/*
@@ -122,7 +132,7 @@ for f in \
   usr/share/applications/miro-usb-mode.desktop \
   "home/user/Desktop/USB Mode.desktop" \
   home/user/.config/gtk-3.0/gtk.css \
-  usr/local/bin/miro-winfit.py \
+  usr/local/bin/miro-winfit \
   etc/xdg/autostart/miro-winfit.desktop \
   etc/local.d/05-miro-zram.start \
   etc/miro-powerd.conf \
@@ -230,7 +240,7 @@ Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v4)
 - XFCE 4.20 (Whisker Menu, Thunar, Mousepad, xfce4-terminal, Ristretto, диспетчер задач, настройки)
 - Рабочие кнопки Перезагрузка и Выключение в меню Log out user (polkit org.xfce.session.*)
 - Скрыт пустой XFCE PolicyKit Agent при старте
-- Обои в режиме Scaled (вписываются в 320x480 без обрезки) + живое зеркало monitor0 -> monitordefault в miro-winfit.py для корректной смены обоев из настроек
+- Обои в режиме Scaled (вписываются в 320x480 без обрезки) + синхронизация настроек monitor0 -> monitordefault утилитой miro-winfit
 - Удобная прокрутка списков без перетаскивания окон (-GtkWidget-window-dragging: false, широкие скроллбары, GTK_OVERLAY_SCROLLING=0)
 - Лёгкий софт: NetSurf (браузер), Zathura (PDF), mpg123 (аудиоплеер), xdotool
 - Рабочий Wi-Fi (bcmdhd BCM4330B1) через NetworkManager (nm-applet)
