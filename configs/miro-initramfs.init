@@ -1,38 +1,4 @@
-import hashlib
-import shutil
-import struct
-import subprocess
-from pathlib import Path
-
-def run(cmd):
-    print('>', cmd)
-    r = subprocess.run(cmd, shell=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError(f'Failed ({r.returncode}): {cmd}')
-
-rd = Path('/tmp/rd_final')
-if rd.exists():
-    shutil.rmtree(rd)
-for d in ['bin', 'sbin', 'dev', 'dev/pts', 'dev/shm', 'dev/input', 'dev/block', 'proc', 'sys', 'tmp', 'sysroot', 'etc', 'usr/bin', 'lib']:
-    (rd / d).mkdir(parents=True, exist_ok=True)
-
-shutil.copy2('/root/cm12.1/out/target/product/mesona/root/logo.rle', rd / 'logo.rle')
-bb_dst = rd / 'sbin/busybox'
-shutil.copy2('/root/cm12.1/out/target/product/mesona/utilities/busybox', bb_dst)
-bb_dst.chmod(0o755)
-(rd / 'bin/sh').symlink_to('/sbin/busybox')
-(rd / 'sbin/sh').symlink_to('/sbin/busybox')
-
-unudhcpd_src = Path('/tmp/rd_v2/usr/bin/unudhcpd')
-ld_src = Path('/tmp/rd_v2/usr/lib/ld-musl-armhf.so.1')
-if unudhcpd_src.exists() and ld_src.exists():
-    shutil.copy2(unudhcpd_src, rd / 'usr/bin/unudhcpd')
-    (rd / 'usr/bin/unudhcpd').chmod(0o755)
-    shutil.copy2(ld_src, rd / 'lib/ld-musl-armhf.so.1')
-    (rd / 'lib/ld-musl-armhf.so.1').chmod(0o755)
-    (rd / 'lib/libc.musl-armv7.so.1').symlink_to('ld-musl-armhf.so.1')
-
-init_script = """#!/sbin/busybox sh
+#!/sbin/busybox sh
 export PATH=/sbin:/bin:/usr/bin
 /sbin/busybox --install -s /sbin
 mkdir -p /proc /sys /dev /dev/pts /dev/shm /dev/input /dev/block /tmp /sysroot
@@ -94,40 +60,8 @@ if mount -t ext4 -o rw /dev/mmcblk0p15 /sysroot 2>/tmp/mount.err && [ -L /sysroo
   exec switch_root /sysroot /sbin/init
 fi
 
-# Fallback if rootfs mount failed -> RED LED + telnet debug shell on 172.16.42.1:23
+# Keep the boot failure indication without exposing an unauthenticated shell.
 echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
 echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
-sleep 1
-ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
-telnetd -b 172.16.42.1 -p 23 -l /sbin/sh
+echo "Miro: cannot mount the postmarketOS root filesystem" > /dev/kmsg
 while true; do sleep 10; done
-"""
-init_p = rd / 'sbin/init.sh'
-init_p.write_text(init_script)
-init_p.chmod(0o755)
-assert b'\r' not in init_p.read_bytes(), 'CRLF found!'
-(rd / 'init').symlink_to('sbin/init.sh')
-
-initramfs = Path('/root/pmos/out/initramfs_final.gz')
-run(f'/root/cm12.1/out/host/linux-x86/bin/mkbootfs {rd} | gzip > {initramfs}')
-data = initramfs.read_bytes()
-pad = (4 - (len(data) % 4)) % 4
-if pad:
-    initramfs.write_bytes(data + b'\x00' * pad)
-
-kernel = Path('/root/cm12.1/out/target/product/mesona/kernel')
-cmdline = Path('/root/cm12.1/device/sony/mesona/config/cmdline.txt')
-boot_out = Path('/root/pmos/out/boot-pmos-final.img')
-run(f'python2.7 /root/cm12.1/device/sony/tamsui-common/tools/mkelf.py -o {boot_out} {kernel}@0x00208000 {initramfs}@0x01400000,ramdisk {cmdline}@cmdline')
-
-raw = boot_out.read_bytes()
-for j in range(3):
-    ptype, poff, pvaddr, ppaddr, pfilesz, pmemsz, pflags, palign = struct.unpack('<8I', raw[52+j*32:52+(j+1)*32])
-    assert poff % 4 == 0 and pfilesz % 4 == 0 and pmemsz % 4 == 0
-    print(f'phdr[{j}]: off={hex(poff)} filesz={hex(pfilesz)}')
-
-sha = hashlib.sha256(raw).hexdigest()
-win_out = Path('/mnt/c/Users/lucky/.gemini/antigravity/brain/4cc3a955-9972-404b-a7fd-59ede026cd50/scratch/boot-pmos-final.img')
-shutil.copy2(boot_out, win_out)
-print(f'SHA256: {sha}')
-print(f'COPIED {boot_out} ({len(raw)} bytes, {len(raw)/(1024*1024):.2f} MiB) -> {win_out}')

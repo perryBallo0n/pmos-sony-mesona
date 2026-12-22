@@ -3,20 +3,28 @@ set -e
 
 OUTDIR=/mnt/d/xperia-miro-pmos-xfce
 RAW_TAR="$OUTDIR/_tmp_raw.tar"
-BOOT_IMG="/mnt/c/Users/lucky/.gemini/antigravity/brain/4cc3a955-9972-404b-a7fd-59ede026cd50/scratch/boot-pmos-final.img"
+BOOT_IMG=${BOOT_IMG:-/mnt/c/Users/lucky/.gemini/antigravity/brain/4cc3a955-9972-404b-a7fd-59ede026cd50/scratch/boot-pmos-final.img}
 IMG2SIMG="/root/cm12.1/out/host/linux-x86/bin/img2simg"
 WORK=/tmp/pmos_release
 ROOTFS="$WORK/rootfs"
 FBKIT="$WORK/fastboot_kit"
 RCKIT="$WORK/recovery_kit"
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-WINFIT=${MIRO_WINFIT_BIN:-"$REPO/miro-winfit"}
+NATIVE_DIR=${MIRO_NATIVE_DIR:-"$REPO/build/miro-runtime"}
+NATIVE_PROGRAMS="miro-powerd miro-lock miro-kbd miro-usb-gui miro-winfit"
 
-if ! LC_ALL=C readelf -h "$WINFIT" | grep -Eq 'Machine:[[:space:]]+ARM$' ||
-   ! LC_ALL=C readelf -l "$WINFIT" | grep -Fq '/lib/ld-musl-armhf.so.1'; then
-  echo "Build the ARMv7/musl miro-winfit binary and set MIRO_WINFIT_BIN." >&2
-  exit 1
-fi
+for name in $NATIVE_PROGRAMS; do
+  if ! LC_ALL=C readelf -h "$NATIVE_DIR/$name" | grep -Eq 'Machine:[[:space:]]+ARM$' ||
+     ! headers=$(LC_ALL=C readelf -l "$NATIVE_DIR/$name"); then
+    echo "Missing or incompatible $name. Build the ARMv7/musl runtime with src/build_runtime.sh." >&2
+    exit 1
+  fi
+  if printf '%s\n' "$headers" | grep -Eq '^[[:space:]]+INTERP[[:space:]]' &&
+     ! printf '%s\n' "$headers" | grep -Fq '/lib/ld-musl-armhf.so.1'; then
+    echo "$name does not use the ARMv7 musl loader." >&2
+    exit 1
+  fi
+done
 
 echo "=== 1. Test raw tarball ==="
 tar -tf "$RAW_TAR" >/dev/null
@@ -26,9 +34,15 @@ echo "=== 2. Extract & sanitize rootfs ==="
 rm -rf "$WORK"
 mkdir -p "$ROOTFS" "$FBKIT" "$RCKIT"
 tar --numeric-owner -xpf "$RAW_TAR" -C "$ROOTFS"
-install -m 0755 "$WINFIT" "$ROOTFS/usr/local/bin/miro-winfit"
+for name in $NATIVE_PROGRAMS; do
+  install -m 0755 "$NATIVE_DIR/$name" "$ROOTFS/usr/local/bin/$name"
+  rm -f "$ROOTFS/usr/local/bin/$name.py"
+done
+install -m 0755 "$REPO/configs/20-openbox-gui.start" "$ROOTFS/etc/local.d/20-openbox-gui.start"
+install -m 0755 "$REPO/scripts/miro-kbd-toggle" "$REPO/scripts/xflock4" "$ROOTFS/usr/local/bin/"
 install -m 0644 "$REPO/configs/miro-winfit.desktop" "$ROOTFS/etc/xdg/autostart/miro-winfit.desktop"
-rm -f "$ROOTFS/usr/local/bin/miro-winfit.py" "$RAW_TAR"
+install -m 0644 "$REPO/configs/miro-usb-mode.desktop" "$ROOTFS/usr/share/applications/miro-usb-mode.desktop"
+rm -f "$RAW_TAR"
 
 # Remove personal credentials, device host keys, caches, logs, backups
 rm -f "$ROOTFS"/etc/NetworkManager/system-connections/*
@@ -101,6 +115,9 @@ if [ ! -e "$ROOTFS/home/user/Desktop/USB Mode.desktop" ]; then
   chown 10000:10000 "$ROOTFS/home/user/Desktop/USB Mode.desktop" 2>/dev/null || true
   chmod 755 "$ROOTFS/home/user/Desktop/USB Mode.desktop" 2>/dev/null || true
 fi
+if [ -f "$ROOTFS/home/user/Desktop/USB Mode.desktop" ]; then
+  sed -i 's|^Exec=/usr/local/bin/miro-usb-gui\.py$|Exec=/usr/local/bin/miro-usb-gui|' "$ROOTFS/home/user/Desktop/USB Mode.desktop"
+fi
 
 mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/run" "$ROOTFS/tmp" "$ROOTFS/var/log" "$ROOTFS/var/cache/apk" "$ROOTFS/home/user/Storage"
 chown 10000:10000 "$ROOTFS/home/user/Storage"
@@ -115,9 +132,9 @@ test "$CHECKPW_MODE" = "4755"
 for f in \
   usr/local/bin/miro-fbcon \
   usr/local/bin/miro-fbcon-start \
-  usr/local/bin/miro-kbd.py \
-  usr/local/bin/miro-lock.py \
-  usr/local/bin/miro-powerd.py \
+  usr/local/bin/miro-kbd \
+  usr/local/bin/miro-lock \
+  usr/local/bin/miro-powerd \
   usr/local/bin/xflock4 \
   usr/local/lib/libmiro_fb_fix.so \
   usr/local/lib/libmiro_compat.so \
@@ -127,7 +144,7 @@ for f in \
   etc/pulse/default.pa.d/99-miro-alsa.pa \
   home/user/.config/autostart/pipewire.desktop \
   usr/local/bin/miro-usb-mode \
-  usr/local/bin/miro-usb-gui.py \
+  usr/local/bin/miro-usb-gui \
   etc/doas.d/20-miro-usb.conf \
   usr/share/applications/miro-usb-mode.desktop \
   "home/user/Desktop/USB Mode.desktop" \
@@ -244,7 +261,7 @@ Sony Xperia Miro (ST23i / mesona) — postmarketOS v25.06 + XFCE 4.20 (v4)
 - Удобная прокрутка списков без перетаскивания окон (-GtkWidget-window-dragging: false, широкие скроллбары, GTK_OVERLAY_SCROLLING=0)
 - Лёгкий софт: NetSurf (браузер), Zathura (PDF), mpg123 (аудиоплеер), xdotool
 - Рабочий Wi-Fi (bcmdhd BCM4330B1) через NetworkManager (nm-applet)
-- Тач-экранная клавиатура (miro-kbd.py), экран входа/блокировки (miro-lock.py) и управление питанием (miro-powerd.py)
+- Тач-экранная клавиатура (miro-kbd), экран входа/блокировки (miro-lock) и управление питанием (miro-powerd)
 - Автосон с предварительным затемнением, ползунок яркости и процент батареи в панели (power-manager-plugin), LED-индикация заряда/батареи
 - Нижние сенсорные кнопки: Назад (Alt+Left / удерж. Esc), Домой (Whisker Menu / удерж. рабочий стол), Меню (клавиатура miro-kbd / удерж. Menu)
 - Звук (ALSA + PulseAudio, miro_out), аппаратные кнопки громкости и автопереключение наушников 3.5 мм

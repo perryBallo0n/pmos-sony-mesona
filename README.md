@@ -24,17 +24,17 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 - **Удобная прокрутка списков без перетаскивания окон**: `-GtkWidget-window-dragging: false`, широкие постоянные скроллбары (`14×28`), `GTK_OVERLAY_SCROLLING=0`, `DndDragThreshold=28`.
 - **Лёгкие приложения**: **NetSurf** (браузер), **Zathura** (PDF via poppler), **mpg123** (аудиоплеер), **xdotool**.
 - **Wi-Fi (`bcmdhd` BCM4330B1)** через `NetworkManager` / `nm-applet` с рабочими секретами (`gnome-keyring-daemon`) и RTNL-фильтром для Linux 3.4 (`libmiro_nm_fix.so`).
-- **Экран входа/блокировки** (`miro-lock.py` + setuid `miro-checkpw`) и **кнопка питания** (сон/пробуждение, `miro-powerd.py`).
+- **Экран входа/блокировки** (`miro-lock` + setuid `miro-checkpw`) и **кнопка питания** (гашение и пробуждение экрана, `miro-powerd`).
 - **Автосон и питание**: предварительное затемнение перед сном (`IDLE_TIMEOUT=120s`, от USB `300s`, настройка в `/etc/miro-powerd.conf`), уважение XFCE Presentation Mode, ползунок яркости и процент батареи в панели (`power-manager-plugin`), LED-индикация заряда/батареи (зелёный ≥90% на зарядке, жёлтый 15–89%, красный <15%, мигающий красный при разряде ≤15%).
 - **Звук**: ALSA `/dev/snd/*` + **PulseAudio** (`miro_out`, `enable-memfd = no`), аппаратные кнопки громкости (`±4 dB`) и автопереключение динамик ↔ наушники 3.5 мм.
 - **Передача файлов по USB**: SFTP, автомонтирование 2.0 ГБ FAT32 (`mmcblk0p16`) в `/home/user/Storage` и GUI-переключатель **USB Mode** (`0fce:7146` RNDIS ↔ `0fce:e146` USB Flash Drive).
-- **Тач-оптимизация под 320×480**: экранная клавиатура (`miro-kbd.py`), одиночный тап в Thunar/на рабочем столе, компактный GTK3 CSS и автоподгонка окон (`miro-winfit`).
+- **Тач-оптимизация под 320×480**: экранная клавиатура (`miro-kbd`), одиночный тап в Thunar/на рабочем столе, компактный GTK3 CSS и автоподгонка окон (`miro-winfit`).
 - **Постоянные фиксы совместимости с Linux 3.4**: `libmiro_compat.so` (`statx`, `faccessat`, `getrandom`, `getentropy`), `libmiro_nm_fix.so` (`sd_uid_get_sessions`, RTNL attribute sanitizer), `libmiro_fb_fix.so` (`msm_fb` RGBA + фильтр нижних сенсорных кнопок).
 
 ---
 
 ## Нижние сенсорные кнопки / Capacitive Bottom Buttons
-Обрабатываются в `miro-powerd.py` (и отфильтровываются от Xorg в `libmiro_fb_fix.so`, отключены при блокировке экрана):
+Обрабатываются в `miro-powerd` (и отфильтровываются от Xorg в `libmiro_fb_fix.so`, отключены при блокировке экрана):
 
 | Кнопка | Короткое нажатие (< 0.6 s) | Долгое нажатие (≥ 0.6 s) |
 |---|---|---|
@@ -79,11 +79,13 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ## Структура репозитория / Repository Layout
 - `src/` — C-исходники и скрипты кросс-компиляции (`miro-rmt-storage.c`, `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `miro-checkpw`, `miro-fbcon`).
-- `scripts/` — Python/shell-демоны и скрипты сборки (`miro-powerd.py`, `miro-lock.py`, `miro-kbd.py`, `miro-usb-mode`, `miro-usb-gui.py`, `build_boot_final.py`, `build_firmware.sh`).
+- `scripts/` — shell-утилиты (`miro-usb-mode`, `miro-kbd-toggle`, `xflock4`) и сборка (`build_boot_final.sh`, `build_firmware.sh`).
 - `configs/` — OpenRC `local.d`, `miro-powerd.conf`, Xorg, Polkit, doas, ALSA/PulseAudio, GTK3 CSS и XFCE XML-конфиги.
 
-### Сборка `miro-winfit`
+### Сборка программ и загрузочного образа
 
-В окружении Alpine ARMv7 нужны `build-base`, `pkgconf`, `libx11-dev` и `xfconf-dev`. Из корня репозитория: `sh src/build_winfit.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для sysroot ARMv7/musl. Сборщик прошивки берёт бинарник `./miro-winfit` или путь из `MIRO_WINFIT_BIN`.
+В Alpine ARMv7 установите `build-base`, `pkgconf`, `libx11-dev`, `libxtst-dev`, `cairo-dev`, `linux-headers` и `xfconf-dev`. Из корня репозитория: `sh src/build_runtime.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для ARMv7/musl. Сборщик прошивки ожидает программы в `build/miro-runtime` или `MIRO_NATIVE_DIR`.
+
+`sh scripts/build_boot_final.sh boot-pmos-final.img` упаковывает собранное ядро из `CM_TREE` (по умолчанию `/root/cm12.1`). Нужен `mkbootfs` из дерева сборки или путь `MIRO_MKBOOTFS`. Передайте результат сборщику прошивки через `BOOT_IMG`. Python для упаковки не нужен.
 
 Личные данные (пароли Wi-Fi, SSH-ключи, содержимое `/home/user/Storage`, кэши и логи) из образов и репозитория удалены.
