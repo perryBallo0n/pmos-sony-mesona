@@ -31,6 +31,22 @@ done
 echo "01 5 1" > /sys/class/led/fih_led/control 2>/dev/null || true
 echo 100 > /sys/class/timed_output/vibrator/enable 2>/dev/null || true
 
+twrp_boot() {
+  echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+  echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "Miro: starting TWRP from initramfs" > /dev/kmsg
+  # The Android init must see PID 1 and mount its own dev/proc/sys in this root.
+  exec /sbin/busybox chroot /twrp /init
+}
+
+if [ -x /twrp/init ]; then
+  case " $(cat /proc/cmdline) " in *" miro.recovery=1 "*) twrp_boot;; esac
+  if /sbin/miro-recovery-key; then
+    twrp_boot
+  fi
+fi
+
 # Official Sony Xperia Miro RNDIS config (0fce:7146, bDeviceClass 224)
 if [ -d /sys/class/android_usb/android0 ]; then
   echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
@@ -45,19 +61,29 @@ if [ -d /sys/class/android_usb/android0 ]; then
 fi
 ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
 
-# Wait up to 6s for /dev/mmcblk0p15 and switch_root into OpenRC postmarketOS!
+# The block node already exists; retry the mount itself until eMMC is ready.
 i=0
-while [ $i -lt 6 ]; do
-  [ -b /dev/mmcblk0p15 ] && break
+while ! mount -t ext4 -o rw /dev/mmcblk0p15 /sysroot 2>/tmp/mount.err; do
+  [ "$i" -lt 6 ] || break
   sleep 1
   i=$((i+1))
 done
 
-if mount -t ext4 -o rw /dev/mmcblk0p15 /sysroot 2>/tmp/mount.err && [ -L /sysroot/sbin/init -o -e /sysroot/sbin/init ]; then
+if [ -L /sysroot/sbin/init ] || [ -x /sysroot/sbin/init ]; then
+  request=/sysroot/var/lib/miro-recovery-once
+  if [ -x /twrp/init ] && [ -d "$request" ] && rmdir "$request" && umount /sysroot; then
+    twrp_boot
+  fi
   mount --move /dev /sysroot/dev
   mount --move /proc /sysroot/proc
   mount --move /sys /sysroot/sys
   exec switch_root /sysroot /sbin/init
+fi
+
+# Do not leave a mounted postmarketOS root behind when entering recovery.
+if [ -x /twrp/init ] &&
+   { ! grep -q ' /sysroot ' /proc/mounts || umount /sysroot; }; then
+  twrp_boot
 fi
 
 # Keep the boot failure indication without exposing an unauthenticated shell.
