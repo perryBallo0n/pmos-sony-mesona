@@ -84,8 +84,36 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ### Сборка программ и загрузочного образа
 
-В Alpine ARMv7 установите `build-base`, `pkgconf`, `libx11-dev`, `libxtst-dev`, `cairo-dev`, `linux-headers` и `xfconf-dev`. Из корня репозитория: `sh src/build_runtime.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для ARMv7/musl. Сборщик прошивки ожидает программы в `build/miro-runtime` или `MIRO_NATIVE_DIR`.
+В Alpine ARMv7 установите `build-base`, `pkgconf`, `libx11-dev`, `libxtst-dev`, `cairo-dev`, `gtk+3.0-dev`, `linux-headers` и `xfconf-dev`. Из корня репозитория: `sh src/build_runtime.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для ARMv7/musl. Сборщик прошивки ожидает программы в `build/miro-runtime` или `MIRO_NATIVE_DIR`.
 
 `sh scripts/build_boot_final.sh boot-pmos-final.img` упаковывает собранное ядро из `CM_TREE` (по умолчанию `/root/cm12.1`). Нужен `mkbootfs` из дерева сборки или путь `MIRO_MKBOOTFS`. Передайте результат сборщику прошивки через `BOOT_IMG`. Python для упаковки не нужен.
 
 Личные данные (пароли Wi-Fi, SSH-ключи, содержимое `/home/user/Storage`, кэши и логи) из образов и репозитория удалены.
+
+### Питание в XFCE
+
+Откройте **Питание Miro** в меню приложений или удерживайте кнопку питания около секунды на разблокированном телефоне. Короткое нажатие по-прежнему гасит или будит экран. Меню предлагает выключение, перезагрузку, Recovery и Fastboot; каждое действие требует подтверждения. Fastboot зависит от загрузчика Sony. Если программный переход не работает, выключите телефон и подключите USB с зажатой **Vol+**.
+
+### TWRP внутри boot.img (Xperia Miro / ST23i)
+
+В `TWRP_miro.zip` используется только `recovery.tar`; Android-установщик не запускается. Вариант запускается удержанием **Vol−** с момента включения, обычная загрузка работает без нажатия. Дополнительный аргумент ядра `miro.recovery=1` также выбирает TWRP. Если корень postmarketOS не монтируется, загрузчик initramfs открывает TWRP. Для возврата в обычный режим перезапустите телефон без удержания кнопки.
+
+Для одноразового входа из postmarketOS выполните `doas mkdir -m 700 /var/lib/miro-recovery-once` и `doas reboot`. Перед запуском TWRP запрос удаляется, а корневой раздел размонтируется.
+
+Встроенное FAT32-хранилище (`mmcblk0p16`) автоматически монтируется только для чтения. **Install** открывает его сразу; в **Advanced → File Manager** оно доступно по пути `/internal_sd`. В списке томов для монтирования и очистки его нет; в карту разделов TWRP включена только внешняя microSD. В **Advanced → Terminal Command** можно проверить `/dev/block/mmcblk0` и `mmcblk0p15` (`sfdisk --dump`, `e2fsck -fn`); изменение разметки делайте только после внешнего бэкапа. ADB выключен.
+
+Android-прошивка, записывающая `boot.img`, заменит и встроенный TWRP. Чтобы сохранить доступ к TWRP после перехода на Android, нужен совмещённый образ на основе `boot.img` выбранной Android-прошивки. Образ postmarketOS его не заменяет.
+
+Сборка на компьютере, где есть Python 3 и ARMv7-кросс-компилятор:
+
+```sh
+cc -std=c11 -O2 src/miro-mkbootelf.c -o miro-mkbootelf
+arm-linux-musleabihf-gcc -O2 -static src/miro-recovery-key.c -o miro-recovery-key
+python3 scripts/build_miro_twrp_boot.py \
+  --firmware xperia-miro-pmos-xfce-v4-recovery.zip --twrp TWRP_miro.zip \
+  --key-detector miro-recovery-key --packer miro-mkbootelf --output out/miro-twrp
+```
+
+Результат — `boot-twrp.img` и `boot-original.img` для отката. На телефоне проверьте Fastboot вручную (выключить, **Vol+** и подключить USB) до записи. Для проверки меняется только `boot`: не прошивайте `userdata` и не устанавливайте полный ZIP. Проверьте обычную загрузку, вход по Vol−, экран и сенсор TWRP, отсутствие `/data` и `/boot` в списке томов и доступ к терминалу. Откат — `fastboot flash boot boot-original.img`.
+
+`--strip-serial` удаляет `androidboot.serialno` из нового образа. Копия `boot-original.img` намеренно исходная; не публикуйте её. Перед распространением бинарного образа проверьте наличие точных исходников ядра, TWRP и прочих включённых компонентов и выполните их лицензионные условия.

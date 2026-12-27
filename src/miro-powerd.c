@@ -41,6 +41,7 @@
 #define BEZEL_Y_THRESHOLD 1030
 #define LOCK_TIMEOUT_MS 1500
 #define LOCK_POLL_MS 20
+#define POWER_HOLD_MS 1000
 
 #define log(...) do { fprintf(stderr, "[miro-powerd] " __VA_ARGS__); fputc('\n', stderr); } while (0)
 
@@ -70,7 +71,7 @@ struct touch {
 };
 
 enum { SIG_FD, POWER_FD, VOLUME_FD, TOUCH_FD, FD_COUNT };
-enum { AUDIO_JOB, PRESENTATION_JOB, VKEY_JOB, JOB_COUNT = VKEY_JOB + 12 };
+enum { AUDIO_JOB, PRESENTATION_JOB, POWER_MENU_JOB, VKEY_JOB, JOB_COUNT = VKEY_JOB + 12 };
 struct child { pid_t pid; int output; millis deadline; };
 enum audio_op { ROUTE, DEVICE_VOLUME, READ_PCM, WRITE_PCM };
 struct audio {
@@ -83,7 +84,7 @@ struct audio {
 struct daemon {
     struct config config;
     struct stat config_stat;
-    bool keep_awake, allow_blank, sleeping, dimmed, power_pressed;
+    bool keep_awake, allow_blank, sleeping, dimmed, power_pressed, power_held;
     int saved_bl, pre_dim_bl, led_state;
     millis press_time, last_toggle, last_activity, last_vkey;
     millis config_check, idle_check, jack_check, led_check;
@@ -402,7 +403,7 @@ static bool start_child(struct child *job, char *const argv[], enum command_env 
     }
     /* Also set the group in the parent, so early cancellation can kill it. */
     setpgid(pid, pid);
-    *job = (struct child){pid, pipefd[0], monotonic_ms() + limit};
+    *job = (struct child){pid, pipefd[0], limit ? monotonic_ms() + limit : 0};
     return true;
 }
 
@@ -590,7 +591,8 @@ static void command_result(struct daemon *d, int index, int status, char *out, m
     bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
     if (index == AUDIO_JOB) audio_result(&d->audio, ok, out);
     else if (index == PRESENTATION_JOB) idle_policy(d, now, true, ok && strcasecmp(trim(out), "true") == 0);
-    else if (!ok) log("vkey command failed%s", WIFEXITED(status) && WEXITSTATUS(status) == 125 ? ": no XFCE session bus" : "");
+    else if (!ok) log("%s command failed%s", index == POWER_MENU_JOB ? "power menu" : "vkey",
+                     WIFEXITED(status) && WEXITSTATUS(status) == 125 ? ": no XFCE session bus" : "");
 }
 
 static void collect_children(struct daemon *d, millis now)
@@ -615,7 +617,7 @@ static void collect_children(struct daemon *d, millis now)
     }
     for (int i = 0; i < JOB_COUNT; ++i) {
         struct child *job = &d->children[i];
-        if (job->pid && now >= job->deadline) {
+        if (job->pid && job->deadline && now >= job->deadline) {
             stop_child(job);
             char empty[] = "";
             command_result(d, i, SIGKILL, empty, now);
@@ -683,16 +685,34 @@ static void touch_event(struct daemon *d, const struct evdev_event *ev, millis n
     }
 }
 
+static void power_hold(struct daemon *d, millis now)
+{
+    if (!d->power_pressed || d->power_held || now - d->press_time < POWER_HOLD_MS) return;
+    d->power_held = true;
+    if (d->sleeping || d->awaiting_lock) {
+        wake_up(d);
+        return;
+    }
+    if (!text_is(LOCK_STATE_FILE, "unlocked") || d->children[POWER_MENU_JOB].pid) return;
+    mark_activity(d, now);
+    char *argv[] = {"/usr/local/bin/miro-power-menu", NULL};
+    if (!start_child(&d->children[POWER_MENU_JOB], argv, XFCE_ENV, false, 0))
+        log("cannot start power menu: %s", strerror(errno));
+}
+
 static void power_event(struct daemon *d, const struct evdev_event *ev, millis now)
 {
     if (ev->type == EV_SYN && ev->code == SYN_DROPPED) d->power_pressed = false;
     if (ev->type != EV_KEY || ev->code != KEY_POWER) return;
-    if (ev->value == 1) {
+    if (ev->value == 1 && !d->power_pressed) {
         d->power_pressed = true;
+        d->power_held = false;
         d->press_time = now;
+        if (!d->sleeping && !d->awaiting_lock) mark_activity(d, now);
     } else if (ev->value == 0 && d->power_pressed) {
+        power_hold(d, now);
         d->power_pressed = false;
-        if (now - d->press_time >= 2500 || now - d->last_toggle < 350) return;
+        if (d->power_held || now - d->last_toggle < 350) return;
         refresh_blank_policy(d, now);
         if (d->sleeping || d->awaiting_lock) wake_up(d);
         else if (d->allow_blank) request_sleep(d, now);
@@ -779,8 +799,11 @@ static int poll_timeout(const struct daemon *d, millis now)
         if (d->lock_deadline < deadline) deadline = d->lock_deadline;
         if (now + LOCK_POLL_MS < deadline) deadline = now + LOCK_POLL_MS;
     }
+    if (d->power_pressed && !d->power_held && d->press_time + POWER_HOLD_MS < deadline)
+        deadline = d->press_time + POWER_HOLD_MS;
     for (int i = 0; i < JOB_COUNT; ++i)
-        if (d->children[i].pid && d->children[i].deadline < deadline) deadline = d->children[i].deadline;
+        if (d->children[i].pid && d->children[i].deadline && d->children[i].deadline < deadline)
+            deadline = d->children[i].deadline;
     return deadline > now ? (int)(deadline - now) : 0;
 }
 
@@ -806,6 +829,7 @@ static int event_loop(struct daemon *d)
         }
         check_sleep_ack(d, now);
         collect_children(d, now);
+        power_hold(d, now);
         if (now >= d->jack_check) {
             d->jack_check = now + 1500;
             bool jack = read_jack();
