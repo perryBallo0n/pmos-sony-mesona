@@ -74,7 +74,7 @@ struct touch {
 };
 
 enum { SIG_FD, POWER_FD, VOLUME_FD, TOUCH_FD, FD_COUNT };
-enum { AUDIO_JOB, PRESENTATION_JOB, POWER_MENU_JOB, VKEY_JOB, JOB_COUNT = VKEY_JOB + 12 };
+enum { AUDIO_JOB, PRESENTATION_JOB, POWER_MENU_JOB, VOL_OSD_JOB, VKEY_JOB, JOB_COUNT = VKEY_JOB + 12 };
 struct child { pid_t pid; int output; millis deadline; };
 enum audio_op { ROUTE, DEVICE_VOLUME, READ_PCM, WRITE_PCM };
 struct audio {
@@ -453,8 +453,35 @@ static void run_audio(struct daemon *d)
 
 static int clamp_volume(long value) { return value < VOL_MIN ? VOL_MIN : value > VOL_MAX ? VOL_MAX : (int)value; }
 
-static void audio_result(struct audio *a, bool ok, const char *out)
+static void show_volume_osd(struct daemon *d, int vol_db)
 {
+    if (d->sleeping || d->awaiting_lock || !text_is(LOCK_STATE_FILE, "unlocked"))
+        return;
+    int pct = ((vol_db - VOL_MIN) * 100 + (VOL_MAX - VOL_MIN) / 2) / (VOL_MAX - VOL_MIN);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    const char *icon = pct == 0 ? "audio-volume-muted" :
+                       pct < 34 ? "audio-volume-low" :
+                       pct < 67 ? "audio-volume-medium" : "audio-volume-high";
+    char value_hint[32], title[32];
+    snprintf(value_hint, sizeof(value_hint), "int:value:%d", pct);
+    snprintf(title, sizeof(title), "Volume %d%%", pct);
+    char *argv[] = {
+        "notify-send", "-t", "1200", "-i", (char *)icon,
+        "-h", value_hint,
+        "-h", "string:synchronous:volume",
+        "-h", "string:x-canonical-private-synchronous:volume",
+        title, NULL
+    };
+    if (d->children[VOL_OSD_JOB].pid)
+        stop_child(&d->children[VOL_OSD_JOB]);
+    if (!start_child(&d->children[VOL_OSD_JOB], argv, XFCE_ENV, false, 2000))
+        log("cannot start volume OSD: %s", strerror(errno));
+}
+
+static void audio_result(struct daemon *d, bool ok, const char *out)
+{
+    struct audio *a = &d->audio;
     if (a->op == ROUTE || a->op == DEVICE_VOLUME) {
         if (!ok) log("audio route failed");
         else log("audio route -> %s (dev=%d)", a->routing_jack ? "headset" : "speaker", a->routing_jack ? 3 : 6);
@@ -466,7 +493,10 @@ static void audio_result(struct audio *a, bool ok, const char *out)
             long n = strtol(values, &end, 10);
             if (end != values) a->volume = clamp_volume(n);
         }
-    } else if (ok && a->op == WRITE_PCM) log("vol=%d dB", a->writing_volume);
+    } else if (ok && a->op == WRITE_PCM) {
+        log("vol=%d dB", a->writing_volume);
+        show_volume_osd(d, a->writing_volume);
+    }
 }
 
 static void restore_dim(struct daemon *d)
@@ -595,7 +625,7 @@ static void idle_policy(struct daemon *d, millis now, bool have_presentation, bo
 static void command_result(struct daemon *d, int index, int status, char *out, millis now)
 {
     bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
-    if (index == AUDIO_JOB) audio_result(&d->audio, ok, out);
+    if (index == AUDIO_JOB) audio_result(d, ok, out);
     else if (index == PRESENTATION_JOB) idle_policy(d, now, true, ok && strcasecmp(trim(out), "true") == 0);
     else if (!ok) log("%s command failed%s", index == POWER_MENU_JOB ? "power menu" : "vkey",
                      WIFEXITED(status) && WEXITSTATUS(status) == 125 ? ": no XFCE session bus" : "");

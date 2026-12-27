@@ -33,6 +33,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC)** port with dual deskto
   - CPU зафиксирован в безопасном заводском диапазоне **245–800 МГц** (устранён нестабильный разгон ядра FXP до `1305.6 МГц`, вызывавший зависания), governor `ondemand` во время работы (`04-miro-cpufreq.start`) и `powersave` во сне (`miro-powerd`).
   - Отключены дублирующиеся/ошибочные сервисы OpenRC (`zram-init`, `udev*`, `rfkill`), выставлен `clock_systohc="NO"` в `hwclock`.
   - Исправлен `audio route failed` в `miro-powerd` (`audio route -> speaker (dev=6)`).
+- **Индикатор громкости OSD (`xfce4-notifyd`)**: при нажатии `Vol+`/`Vol-` `miro-powerd` выводит полоску громкости (`0–100%`) с динамической иконкой `Tango` и заменой предыдущего уведомления без спама.
 - **Единый скрипт сборки**: `src/build_runtime.sh` собирает все нативные C-компоненты, а `scripts/make_logo_rle.py` генерирует `/logo.rle` из любого изображения.
 
 ## Также сохранено из v5
