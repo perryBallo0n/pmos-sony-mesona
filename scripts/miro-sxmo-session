@@ -1,0 +1,29 @@
+#!/bin/sh
+export DISPLAY=:0
+export TERM=xterm-256color
+export GTK_THEME=Adwaita-dark
+
+xsetroot -solid "#0d1117" 2>/dev/null || true
+xset s off -dpms 2>/dev/null || true
+
+pkill -x miro-kbd 2>/dev/null || true
+/usr/local/bin/miro-kbd </dev/null >/var/log/miro-kbd.log 2>&1 &
+
+pkill -f '[m]iro-sxmo-bar' 2>/dev/null || true
+/usr/local/bin/miro-sxmo-bar </dev/null >/dev/null 2>&1 &
+
+ORIENT=0
+if [ -f /etc/miro-rotation ] && grep -q '^landscape' /etc/miro-rotation 2>/dev/null; then
+  ORIENT=1
+fi
+pkill -x lisgd 2>/dev/null || true
+lisgd -d /dev/input/event3 -o "$ORIENT" -t 120 -r 10 \
+  -g "1,DU,B,*,R,/usr/local/bin/miro-kbd-toggle" \
+  -g "1,LR,L,*,R,/usr/local/bin/miro-sxmo-menu" \
+  -g "1,RL,R,*,R,xdotool key --clearmodifiers alt+shift+c" \
+  -g "1,UD,T,*,R,xdotool key --clearmodifiers alt+j" \
+  </dev/null >/var/log/lisgd.log 2>&1 &
+
+(sleep 0.8; /usr/local/bin/miro-sxmo-menu) &
+
+exec /usr/bin/dwm

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Rotate Screen
+Comment=Toggle Portrait (320x480) / Landscape (480x320)
+Exec=/usr/local/bin/miro-rotate toggle
+Icon=view-refresh
+Categories=Settings;System;
+Terminal=false

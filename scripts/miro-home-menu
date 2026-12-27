@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ -f /etc/miro-session ] && grep -q '^sxmo' /etc/miro-session 2>/dev/null; then
+  exec /usr/local/bin/miro-sxmo-menu
+fi
+exec xfce4-popup-whiskermenu

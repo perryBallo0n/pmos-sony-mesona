@@ -13,10 +13,8 @@
 #include <xfconf/xfconf.h>
 
 #define PID_FILE "/tmp/miro-winfit.pid"
-#define SCREEN_W 320
-#define WORK_H 446
-#define MAX_CLIENT_W 314
-#define MAX_CLIENT_H 416
+#define PANEL_H 34
+#define TITLE_H 30
 #define BACKDROP "/backdrop/screen0/"
 #define SOURCE BACKDROP "monitor0/workspace0/"
 #define TARGET BACKDROP "monitordefault/"
@@ -52,6 +50,12 @@ static unsigned long *get_property(Fitter *f, Window w, Atom property,
 static void fit_window(Fitter *f, Window w)
 {
     Display *d = f->display;
+    int scr = DefaultScreen(d);
+    int screen_w = DisplayWidth(d, scr);
+    int screen_h = DisplayHeight(d, scr);
+    int work_h = screen_h - PANEL_H;
+    int max_client_w = screen_w - 6;
+    int max_client_h = work_h - TITLE_H;
     unsigned long count;
     unsigned long *types = get_property(f, w, f->type, XA_ATOM, &count);
     gboolean dialog = FALSE, skip = FALSE;
@@ -68,9 +72,9 @@ static void fit_window(Fitter *f, Window w)
     XSizeHints hints;
     long supplied;
     if (XGetWMNormalHints(d, w, &hints, &supplied) && (hints.flags & PMinSize) &&
-        (hints.min_width > MAX_CLIENT_W || hints.min_height > MAX_CLIENT_H)) {
-        hints.min_width = MIN(hints.min_width, MAX_CLIENT_W);
-        hints.min_height = MIN(hints.min_height, MAX_CLIENT_H);
+        (hints.min_width > max_client_w || hints.min_height > max_client_h)) {
+        hints.min_width = MIN(hints.min_width, max_client_w);
+        hints.min_height = MIN(hints.min_height, max_client_h);
         XSetWMNormalHints(d, w, &hints);
     }
 
@@ -81,7 +85,7 @@ static void fit_window(Fitter *f, Window w)
         !XTranslateCoordinates(d, w, f->root, 0, 0, &x, &y, &child))
         return;
 
-    if (width > SCREEN_W || height > WORK_H - 20) {
+    if (width > screen_w || height > work_h - 20) {
         if (!dialog) {
             XEvent event = {0};
             event.xclient.type = ClientMessage;
@@ -95,13 +99,13 @@ static void fit_window(Fitter *f, Window w)
             event.xclient.data.l[3] = 1; /* application */
             XSendEvent(d, f->root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
         }
-        unsigned int new_width = MIN(width, MAX_CLIENT_W);
-        unsigned int new_height = MIN(height, MAX_CLIENT_H);
+        unsigned int new_width = MIN(width, max_client_w);
+        unsigned int new_height = MIN(height, max_client_h);
         XMoveResizeWindow(d, w, 0, 0, new_width, new_height);
         g_message("fit 0x%lx %ux%u -> %ux%u", w, width, height, new_width, new_height);
     } else {
-        int new_x = CLAMP(x, 0, SCREEN_W - (int)width);
-        int new_y = CLAMP(y, 0, WORK_H - (int)height);
+        int new_x = CLAMP(x, 0, screen_w - (int)width);
+        int new_y = CLAMP(y, 0, work_h - (int)height);
         if (x != new_x || y != new_y) {
             XMoveWindow(d, w, new_x, new_y);
             g_message("move 0x%lx (%d,%d) -> (%d,%d)", w, x, y, new_x, new_y);

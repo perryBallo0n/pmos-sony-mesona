@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Flashlight
+Comment=Toggle rear LED flashlight (LM3561)
+Exec=/usr/local/bin/miro-torch toggle
+Icon=weather-clear
+Categories=Utility;
+Terminal=false

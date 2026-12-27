@@ -24,15 +24,18 @@
 #define STATE_FILE "/tmp/miro-lock.state"
 #define SLEEP_ACK "/tmp/miro-lock.sleeping"
 #define POWERD_PID_FILE "/tmp/miro-powerd.pid"
+#define SESSION_FILE "/etc/miro-session"
+#define SESSION_BIN "/usr/local/bin/miro-session"
 #define CHECKPW "/usr/local/bin/miro-checkpw"
 #define USERNAME "user"
 #define INPUT_MASK (ButtonPressMask | ButtonReleaseMask | KeyPressMask | KeyReleaseMask)
 
 #define RGB(r, g, b) ((struct color){ (r), (g), (b) })
 
-enum { WIDTH = 320, HEIGHT = 480, MAX_PIN = 32 };
+enum { MAX_PIN = 32 };
+static int g_sw = 320, g_sh = 480;
 enum lock_state { UNLOCKED, LOCKED, SLEEPING };
-enum action { DIGIT, DEL, OK, CLEAR, SLEEP };
+enum action { DIGIT, DEL, OK, CLEAR, SLEEP, SESSION };
 enum alignment { LEFT, CENTER, RIGHT };
 
 struct button {
@@ -42,12 +45,36 @@ struct button {
 };
 
 static const struct button buttons[] = {
-    { DIGIT, "1",   24, 184, 86, 52 }, { DIGIT, "2", 117, 184, 86, 52 }, { DIGIT, "3", 210, 184, 86, 52 },
-    { DIGIT, "4",   24, 244, 86, 52 }, { DIGIT, "5", 117, 244, 86, 52 }, { DIGIT, "6", 210, 244, 86, 52 },
-    { DIGIT, "7",   24, 304, 86, 52 }, { DIGIT, "8", 117, 304, 86, 52 }, { DIGIT, "9", 210, 304, 86, 52 },
-    { DEL,   "DEL", 24, 364, 86, 52 }, { DIGIT, "0", 117, 364, 86, 52 }, { OK,    "OK", 210, 364, 86, 52 },
-    { CLEAR, "Clear", 24, 434, 132, 36 }, { SLEEP, "Sleep", 164, 434, 132, 36 },
+    { DIGIT,   "1",   24, 184, 86, 52 }, { DIGIT,   "2",     117, 184, 86, 52 }, { DIGIT, "3",     210, 184, 86, 52 },
+    { DIGIT,   "4",   24, 244, 86, 52 }, { DIGIT,   "5",     117, 244, 86, 52 }, { DIGIT, "6",     210, 244, 86, 52 },
+    { DIGIT,   "7",   24, 304, 86, 52 }, { DIGIT,   "8",     117, 304, 86, 52 }, { DIGIT, "9",     210, 304, 86, 52 },
+    { DEL,     "DEL", 24, 364, 86, 52 }, { DIGIT,   "0",     117, 364, 86, 52 }, { OK,    "OK",    210, 364, 86, 52 },
+    { CLEAR,   "Clear", 24, 430, 74, 38 },
+    { SLEEP,   "Sleep", 222, 430, 74, 38 },
+    { SESSION, "DE",    104, 430, 112, 38 },
 };
+
+static void button_rect(size_t i, struct button *out)
+{
+    *out = buttons[i];
+    if (g_sw > g_sh) {
+        /* 480x320 Landscape: symmetric 3x4 keypad in right column (x=220..464) */
+        if (i < 12) {
+            int row = (int)i / 3;
+            int col = (int)i % 3;
+            out->x = 220 + col * 84;
+            out->y = 42 + row * 66;
+            out->w = 76;
+            out->h = 58;
+        } else if (i == 12) { /* Clear */
+            out->x = 16;  out->y = 240; out->w = 90;  out->h = 38;
+        } else if (i == 13) { /* Sleep */
+            out->x = 114; out->y = 240; out->w = 90;  out->h = 38;
+        } else if (i == 14) { /* Session */
+            out->x = 16;  out->y = 184; out->w = 188; out->h = 42;
+        }
+    }
+}
 
 struct color { double r, g, b; };
 
@@ -59,7 +86,8 @@ struct locker {
     cairo_t *cr;
     enum lock_state state;
     bool pointer_grabbed, keyboard_grabbed;
-    const struct button *pressed;
+    bool running_sxmo, selected_sxmo;
+    int pressed_idx;
     int64_t error_until, pressed_until, refresh_at, raise_at, raise_until, grab_at;
     char pin[MAX_PIN + 1];
     size_t pin_len;
@@ -193,12 +221,20 @@ static void draw_text(cairo_t *cr, const char *text, double x, double y, double 
     cairo_show_text(cr, text);
 }
 
+static bool read_is_sxmo(void)
+{
+    char text[32];
+    read_label(SESSION_FILE, text, sizeof(text));
+    return strncmp(text, "sxmo", 4) == 0;
+}
+
 static void draw_status(cairo_t *cr)
 {
+    bool land = g_sw > g_sh;
     char carrier[8], cap[16], status[32], battery[18];
     read_label("/sys/class/net/wlan0/carrier", carrier, sizeof(carrier));
     read_label("/sys/class/power_supply/battery/capacity", cap, sizeof(cap));
-    fill_rect(cr, 0, 0, WIDTH, 26, RGB(0.04, 0.06, 0.09));
+    fill_rect(cr, 0, 0, g_sw, 26, RGB(0.04, 0.06, 0.09));
     bool online = strcmp(carrier, "1") == 0;
     draw_text(cr, online ? "Wi-Fi" : "Offline", 10, 17, 11,
               online ? RGB(0.35, 0.85, 0.55) : RGB(0.55, 0.58, 0.65), true, LEFT);
@@ -206,26 +242,42 @@ static void draw_status(cairo_t *cr)
         read_label("/sys/class/power_supply/battery/status", status, sizeof(status));
         snprintf(battery, sizeof(battery), "%s%%%s", cap,
                  strcmp(status, "Charging") == 0 ? "+" : "");
-        draw_text(cr, battery, WIDTH - 10, 17, 11, RGB(0.85, 0.88, 0.92), false, RIGHT);
+        draw_text(cr, battery, g_sw - 10, 17, 11, RGB(0.85, 0.88, 0.92), false, RIGHT);
     }
+
+    double cx = land ? 110.0 : (g_sw / 2.0);
+    double cy_clock = land ? 66.0 : 62.0;
+    double sz_clock = land ? 36.0 : 42.0;
+    double cy_date = land ? 96.0 : 96.0;
+    double cy_user = land ? 114.0 : 118.0;
 
     char clock_text[16], date[32];
     time_t now = time(NULL);
     struct tm tm;
     if (localtime_r(&now, &tm)) {
         if (strftime(clock_text, sizeof(clock_text), "%H:%M", &tm))
-            draw_text(cr, clock_text, WIDTH / 2, 62, 42, RGB(0.95, 0.97, 1.0), true, CENTER);
+            draw_text(cr, clock_text, cx, cy_clock, sz_clock, RGB(0.95, 0.97, 1.0), true, CENTER);
         if (strftime(date, sizeof(date), "%a, %d %b", &tm))
-            draw_text(cr, date, WIDTH / 2, 96, 13, RGB(0.64, 0.70, 0.78), false, CENTER);
+            draw_text(cr, date, cx, cy_date, land ? 12 : 13, RGB(0.64, 0.70, 0.78), false, CENTER);
     }
-    draw_text(cr, USERNAME " @ xperia-miro", WIDTH / 2, 118, 12, RGB(0.38, 0.68, 0.96), true, CENTER);
+    draw_text(cr, USERNAME " @ xperia-miro", cx, cy_user, land ? 11 : 12, RGB(0.38, 0.68, 0.96), true, CENTER);
+    if (land)
+        draw_text(cr, "Tap DE to switch session", cx, 298, 10, RGB(0.45, 0.52, 0.62), false, CENTER);
 }
 
 static void draw_pin(struct locker *lock, int64_t now)
 {
     cairo_t *cr = lock->cr;
+    bool land = g_sw > g_sh;
     bool error = now < lock->error_until;
-    round_rect(cr, 24, 134, 272, 38, 8);
+    double bx = land ? 16.0 : 24.0;
+    double by = land ? 132.0 : 134.0;
+    double bw = land ? 188.0 : 272.0;
+    double bh = 38.0;
+    double cx = bx + bw / 2.0;
+    double cy = by + bh / 2.0;
+
+    round_rect(cr, bx, by, bw, bh, 8);
     source(cr, RGB(0.11, 0.14, 0.20));
     cairo_fill_preserve(cr);
     cairo_set_line_width(cr, 1.5);
@@ -233,29 +285,36 @@ static void draw_pin(struct locker *lock, int64_t now)
     cairo_stroke(cr);
 
     if (error) {
-        draw_text(cr, "Wrong password", WIDTH / 2, 153, 13, RGB(0.96, 0.42, 0.42), true, CENTER);
+        draw_text(cr, "Wrong password", cx, cy, 13, RGB(0.96, 0.42, 0.42), true, CENTER);
     } else if (lock->auth_until) {
-        draw_text(cr, "Checking PIN...", WIDTH / 2, 153, 13, RGB(0.48, 0.54, 0.63), false, CENTER);
+        draw_text(cr, "Checking PIN...", cx, cy, 13, RGB(0.48, 0.54, 0.63), false, CENTER);
     } else if (!lock->pin_len) {
-        draw_text(cr, "Enter PIN", WIDTH / 2, 153, 13, RGB(0.48, 0.54, 0.63), false, CENTER);
+        draw_text(cr, "Enter PIN", cx, cy, 13, RGB(0.48, 0.54, 0.63), false, CENTER);
     } else {
-        size_t count = lock->pin_len < 14 ? lock->pin_len : 14;
-        double x = WIDTH / 2.0 - (count - 1) * 8;
+        size_t max_dots = land ? 10 : 14;
+        double step = land ? 14.0 : 16.0;
+        size_t count = lock->pin_len < max_dots ? lock->pin_len : max_dots;
+        double x = cx - (count - 1) * (step / 2.0);
         source(cr, RGB(0.90, 0.95, 1.0));
         for (size_t i = 0; i < count; ++i) {
             cairo_new_sub_path(cr);
-            cairo_arc(cr, x + i * 16, 153, 4.8, 0, 6.283185307179586);
+            cairo_arc(cr, x + i * step, cy, 4.5, 0, 6.283185307179586);
         }
         cairo_fill(cr);
     }
 }
 
-static void draw_keypad(cairo_t *cr, const struct button *highlight)
+static void draw_keypad(struct locker *lock, int highlight_idx)
 {
+    cairo_t *cr = lock->cr;
+    bool land = g_sw > g_sh;
     for (size_t i = 0; i < sizeof(buttons) / sizeof(*buttons); ++i) {
-        const struct button *btn = &buttons[i];
-        bool hl = btn == highlight;
-        struct color bg, fg;
+        struct button bcopy;
+        button_rect(i, &bcopy);
+        const struct button *btn = &bcopy;
+        bool hl = ((int)i == highlight_idx);
+        struct color bg, fg, border = RGB(0.25, 0.32, 0.44);
+        const char *label = btn->label;
         double size;
         switch (btn->action) {
         case OK:
@@ -267,6 +326,19 @@ static void draw_keypad(cairo_t *cr, const struct button *highlight)
             bg = hl ? RGB(0.34, 0.22, 0.24) : RGB(0.22, 0.16, 0.19);
             fg = RGB(0.95, 0.78, 0.78);
             size = 14;
+            break;
+        case SESSION:
+            if (lock->selected_sxmo) {
+                bg = hl ? RGB(0.20, 0.58, 0.40) : RGB(0.12, 0.42, 0.29);
+                border = RGB(0.28, 0.78, 0.54);
+                label = land ? "DE: Sxmo" : "DE: Sxmo";
+            } else {
+                bg = hl ? RGB(0.22, 0.48, 0.80) : RGB(0.14, 0.34, 0.60);
+                border = RGB(0.34, 0.62, 0.96);
+                label = land ? "DE: XFCE 4.20" : "DE: XFCE";
+            }
+            fg = RGB(0.96, 0.98, 1.0);
+            size = land ? 13 : 12;
             break;
         case CLEAR:
         case SLEEP:
@@ -283,10 +355,10 @@ static void draw_keypad(cairo_t *cr, const struct button *highlight)
         round_rect(cr, btn->x, btn->y, btn->w, btn->h, 9);
         source(cr, bg);
         cairo_fill_preserve(cr);
-        cairo_set_line_width(cr, 1);
-        source(cr, RGB(0.25, 0.32, 0.44));
+        cairo_set_line_width(cr, btn->action == SESSION ? 1.5 : 1.0);
+        source(cr, border);
         cairo_stroke(cr);
-        draw_text(cr, btn->label, btn->x + btn->w / 2.0, btn->y + btn->h / 2.0,
+        draw_text(cr, label, btn->x + btn->w / 2.0, btn->y + btn->h / 2.0,
                   size, fg, true, CENTER);
     }
 }
@@ -300,13 +372,13 @@ static void render(struct locker *lock)
 {
     cairo_t *cr = lock->cr;
     if (lock->state == SLEEPING) {
-        fill_rect(cr, 0, 0, WIDTH, HEIGHT, RGB(0, 0, 0));
+        fill_rect(cr, 0, 0, g_sw, g_sh, RGB(0, 0, 0));
     } else {
         int64_t now = now_ms();
-        fill_rect(cr, 0, 0, WIDTH, HEIGHT, RGB(0.07, 0.09, 0.13));
+        fill_rect(cr, 0, 0, g_sw, g_sh, RGB(0.07, 0.09, 0.13));
         draw_status(cr);
         draw_pin(lock, now);
-        draw_keypad(cr, now < lock->pressed_until ? lock->pressed : NULL);
+        draw_keypad(lock, now < lock->pressed_until ? lock->pressed_idx : -1);
         lock->refresh_at = now + 15000;
     }
     blit(lock);
@@ -357,8 +429,10 @@ static void cover(struct locker *lock, enum lock_state state)
     clear_pin(lock);
     lock->state = state;
     lock->error_until = 0;
-    lock->pressed = NULL;
+    lock->pressed_idx = -1;
     lock->pressed_until = 0;
+    lock->running_sxmo = read_is_sxmo();
+    lock->selected_sxmo = lock->running_sxmo;
     lock->raise_at = now_ms() + 1000;
     lock->raise_until = lock->raise_at + 14000;
     XMapRaised(lock->dpy, lock->win);
@@ -377,7 +451,7 @@ static bool unlock(struct locker *lock)
     unlink(SLEEP_ACK);
     lock->state = UNLOCKED;
     lock->error_until = 0;
-    lock->pressed = NULL;
+    lock->pressed_idx = -1;
     lock->pointer_grabbed = lock->keyboard_grabbed = false;
     XUngrabPointer(lock->dpy, CurrentTime);
     XUngrabKeyboard(lock->dpy, CurrentTime);
@@ -453,8 +527,19 @@ static void finish_auth(struct locker *lock)
     if (lock->state != LOCKED)
         return;
     discard_input(lock);
-    if (valid && unlock(lock))
+    if (valid && unlock(lock)) {
+        if (lock->selected_sxmo != lock->running_sxmo) {
+            const char *target = lock->selected_sxmo ? "sxmo" : "xfce";
+            lock->running_sxmo = lock->selected_sxmo;
+            pid_t spid = fork();
+            if (spid == 0) {
+                setsid();
+                execl(SESSION_BIN, SESSION_BIN, target, (char *)NULL);
+                _exit(127);
+            }
+        }
         return;
+    }
     if (present_result)
         lock->error_until = now_ms() + 1500;
     render(lock);
@@ -475,15 +560,20 @@ static void edit_pin(struct locker *lock, enum action action, char key)
 static void tap(struct locker *lock, int x, int y)
 {
     for (size_t i = 0; i < sizeof(buttons) / sizeof(*buttons); ++i) {
-        const struct button *btn = &buttons[i];
+        struct button bcopy;
+        button_rect(i, &bcopy);
+        const struct button *btn = &bcopy;
         if (x < btn->x || x > btn->x + btn->w || y < btn->y || y > btn->y + btn->h)
             continue;
-        lock->pressed = btn;
+        lock->pressed_idx = (int)i;
         lock->pressed_until = now_ms() + 140;
         if (btn->action == OK) {
             try_unlock(lock);
+        } else if (btn->action == SESSION) {
+            lock->selected_sxmo = !lock->selected_sxmo;
+            render(lock);
         } else if (btn->action == SLEEP) {
-            lock->pressed = NULL;
+            lock->pressed_idx = -1;
             pid_t pid = read_pid(POWERD_PID_FILE);
             if (pid > 0)
                 kill(pid, SIGUSR1);
@@ -638,7 +728,7 @@ static int run(struct locker *lock)
         if (lock->state == LOCKED) {
             bool redraw = now >= lock->refresh_at;
             if (lock->pressed_until && now >= lock->pressed_until) {
-                lock->pressed = NULL;
+                lock->pressed_idx = -1;
                 lock->pressed_until = 0;
                 redraw = true;
             }
@@ -686,11 +776,13 @@ static bool setup_window(struct locker *lock)
         .override_redirect = True,
         .event_mask = ExposureMask | VisibilityChangeMask | INPUT_MASK,
     };
+    g_sw = DisplayWidth(lock->dpy, screen);
+    g_sh = DisplayHeight(lock->dpy, screen);
     lock->win = XCreateWindow(lock->dpy, RootWindow(lock->dpy, screen), 0, 0,
-        WIDTH, HEIGHT, 0, depth, InputOutput, visual, CWBackPixel | CWOverrideRedirect | CWEventMask, &attrs);
+        g_sw, g_sh, 0, depth, InputOutput, visual, CWBackPixel | CWOverrideRedirect | CWEventMask, &attrs);
     lock->gc = XCreateGC(lock->dpy, lock->win, 0, NULL);
     if (!lock->win || !lock->gc ||
-        !miro_ximage_init(&lock->buffer, lock->dpy, visual, depth, WIDTH, HEIGHT))
+        !miro_ximage_init(&lock->buffer, lock->dpy, visual, depth, g_sw, g_sh))
         return false;
     lock->cr = cairo_create(lock->buffer.surface);
     return cairo_status(lock->cr) == CAIRO_STATUS_SUCCESS;
@@ -703,7 +795,9 @@ int main(int argc, char **argv)
         if (strcmp(argv[i], "--start-locked") == 0)
             start_locked = true;
 
-    struct locker lock = { 0 };
+    struct locker lock = { .pressed_idx = -1 };
+    lock.running_sxmo = read_is_sxmo();
+    lock.selected_sxmo = lock.running_sxmo;
     snprintf(lock.pid_text, sizeof(lock.pid_text), "%ld\n", (long)getpid());
     int result = 1;
     if (setup_signals() && setup_window(&lock)) {

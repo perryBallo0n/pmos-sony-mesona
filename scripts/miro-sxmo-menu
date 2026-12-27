@@ -1,0 +1,48 @@
+#!/bin/sh
+if pkill -x sxmo-dmenu 2>/dev/null; then
+  exit 0
+fi
+
+export DISPLAY=:0
+export TERM=xterm-256color
+
+CHOICE=$(printf '%s\n' \
+  "Terminal (st)" \
+  "Files (Thunar)" \
+  "Browser (NetSurf)" \
+  "Editor (Mousepad)" \
+  "Sensors & Level" \
+  "Retro Arcade" \
+  "Bluetooth (Blueman)" \
+  "USB Mode" \
+  "Wi-Fi (nmtui)" \
+  "Toggle Keyboard" \
+  "Toggle Flashlight" \
+  "Rotate Screen" \
+  "Next Window" \
+  "Close Window" \
+  "Switch to XFCE 4.20" \
+  "Power Menu" \
+  "Lock Screen" \
+  | /usr/local/bin/sxmo-dmenu -i -l 10 -p "Sxmo" \
+      -fn "Sans-11" -nb "#0f141c" -nf "#e6edf3" -sb "#1f6feb" -sf "#ffffff")
+
+case "$CHOICE" in
+  "Terminal (st)")       st & ;;
+  "Files (Thunar)")      thunar & ;;
+  "Browser (NetSurf)")   netsurf & ;;
+  "Editor (Mousepad)")   mousepad & ;;
+  "Sensors & Level")     /usr/local/bin/miro-sensors & ;;
+  "Retro Arcade")        /usr/local/bin/miro-arcade & ;;
+  "Bluetooth (Blueman)") blueman-manager & ;;
+  "USB Mode")            /usr/local/bin/miro-usb-gui & ;;
+  "Wi-Fi (nmtui)")       st -e nmtui & ;;
+  "Toggle Keyboard")     /usr/local/bin/miro-kbd-toggle & ;;
+  "Toggle Flashlight")   /usr/local/bin/miro-torch toggle >/dev/null 2>&1 & ;;
+  "Rotate Screen")       /usr/local/bin/miro-rotate toggle >/dev/null 2>&1 & ;;
+  "Next Window")         xdotool key --clearmodifiers alt+j & ;;
+  "Close Window")        xdotool key --clearmodifiers alt+shift+c & ;;
+  "Switch to XFCE 4.20") /usr/local/bin/miro-session xfce >/dev/null 2>&1 & ;;
+  "Power Menu")          /usr/local/bin/miro-power-menu & ;;
+  "Lock Screen")         LP=$(cat /tmp/miro-lock.pid 2>/dev/null); [ -n "$LP" ] && kill -USR1 "$LP" ;;
+esac

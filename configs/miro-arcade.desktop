@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Retro Arcade
+Comment=Tetris, Snake & 2048
+Exec=/usr/local/bin/miro-arcade
+Icon=applications-games
+Categories=Game;ArcadeGame;
+Terminal=false

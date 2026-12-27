@@ -23,7 +23,17 @@ build() {
 build miro-powerd
 build miro-power-menu gtk+-3.0
 build miro-restart2
+build miro-recovery-key
+build miro-bootmenu
+build miro-fbcon
+build miro-rmt-storage
+build miro-bt-attach
+build miro-torch
+build miro-rotate
+build miro-session
 build miro-lock x11 cairo
 build miro-kbd x11 xtst cairo
 build miro-usb-gui x11 cairo
+build miro-sensors x11 cairo
+build miro-arcade x11 cairo
 sh "$src/build_winfit.sh" "$out/miro-winfit"

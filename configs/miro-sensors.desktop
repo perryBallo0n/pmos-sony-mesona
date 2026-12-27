@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sensors
+Comment=Accelerometer, compass, proximity, battery & flashlight
+Exec=/usr/local/bin/miro-sensors
+Icon=utilities-system-monitor
+Categories=Utility;System;
+Terminal=false

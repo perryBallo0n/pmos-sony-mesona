@@ -1,0 +1,13 @@
+#!/bin/sh
+while :; do
+  BAT=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo "?")
+  STAT=$(cat /sys/class/power_supply/battery/status 2>/dev/null || echo "")
+  CHG=""
+  [ "$STAT" = "Charging" ] && CHG="+"
+  MHZ=$(awk '{printf "%d", $1/1000}' /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null || echo "?")
+  TORCH=""
+  [ -f /tmp/miro-torch.state ] && [ "$(cat /tmp/miro-torch.state 2>/dev/null)" = "1" ] && TORCH=" [LED]"
+  TIME=$(date +%H:%M)
+  DISPLAY=:0 xsetroot -name " ${BAT}%${CHG} | ${MHZ}MHz${TORCH} | ${TIME} " 2>/dev/null || exit 0
+  sleep 5
+done

@@ -457,7 +457,6 @@ static void audio_result(struct audio *a, bool ok, const char *out)
 {
     if (a->op == ROUTE || a->op == DEVICE_VOLUME) {
         if (!ok) log("audio route failed");
-        else if (a->op == ROUTE) a->route_second = true;
         else log("audio route -> %s (dev=%d)", a->routing_jack ? "headset" : "speaker", a->routing_jack ? 3 : 6);
     } else if (ok && a->op == READ_PCM && !a->volume_touched) {
         const char *values = strstr(out, "values=");
@@ -494,6 +493,7 @@ static void wake_up(struct daemon *d)
     if (d->fds[TOUCH_FD].fd >= 0) ioctl(d->fds[TOUCH_FD].fd, EVIOCGRAB, 0);
     signal_refresher(SIGCONT);
     if (!signal_lock(SIGUSR2) && (was_sleeping || was_pending)) log("could not notify PIN locker of wake");
+    write_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "interactive", 0);
     brightness(bl);
     write_text(LED_PATH, "01 5 1\n", 0);
     update_led(d, true);
@@ -535,6 +535,7 @@ static void check_sleep_ack(struct daemon *d, millis now)
             update_led(d, true);
             d->sleeping = true;
             d->last_toggle = monotonic_ms();
+            write_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "powersave", 0);
             log("sleep (saved_bl=%d)", d->saved_bl);
             return;
         }
@@ -638,7 +639,7 @@ static void fire_vkey(struct daemon *d, millis now)
         {{NULL}, {NULL}},
         {{"xdotool", "key", "--clearmodifiers", "alt+Left", NULL},
          {"xdotool", "key", "--clearmodifiers", "Escape", NULL}},
-        {{"xfce4-popup-whiskermenu", NULL},
+        {{"/usr/local/bin/miro-home-menu", NULL},
          {"xdotool", "key", "--clearmodifiers", "ctrl+alt+d", NULL}},
         {{"/usr/local/bin/miro-kbd-toggle", NULL},
          {"xdotool", "key", "--clearmodifiers", "Menu", NULL}},

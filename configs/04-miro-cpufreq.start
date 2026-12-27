@@ -1,0 +1,27 @@
+#!/bin/sh
+GOV_PATH="/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+if [ -w "$GOV_PATH" ]; then
+  if grep -qw interactive /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null; then
+    echo interactive > "$GOV_PATH" 2>/dev/null || true
+  elif grep -qw ondemand /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null; then
+    echo ondemand > "$GOV_PATH" 2>/dev/null || true
+  fi
+fi
+
+if [ ! -c /dev/i2c-0 ] && [ -r /sys/class/i2c-dev/i2c-0/dev ]; then
+  IFS=: read -r MAJ MIN < /sys/class/i2c-dev/i2c-0/dev
+  [ -n "$MAJ" ] && [ -n "$MIN" ] && mknod -m 660 /dev/i2c-0 c "$MAJ" "$MIN"
+fi
+
+for f in \
+  /sys/class/input/event5/device/enable \
+  /sys/class/input/event5/device/delay \
+  /sys/class/input/event6/device/enable \
+  /sys/class/input/event6/device/delay \
+  /sys/class/compass/akm8975/mode \
+  /sys/class/compass/akm8975/bdata \
+  /sys/class/compass/akm8975/asa \
+  /sys/class/compass/akm8975/enable_mag; do
+  [ -e "$f" ] && chmod 666 "$f" 2>/dev/null || true
+done
+exit 0
