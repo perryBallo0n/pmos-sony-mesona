@@ -1,10 +1,16 @@
 #!/bin/sh
-GOV_PATH="/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
-if [ -w "$GOV_PATH" ]; then
-  if grep -qw interactive /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null; then
-    echo interactive > "$GOV_PATH" 2>/dev/null || true
-  elif grep -qw ondemand /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null; then
-    echo ondemand > "$GOV_PATH" 2>/dev/null || true
+# Clamp CPU to Sony Xperia Miro (MSM7225A) stock safe range: 245.76 - 800 MHz
+# FXP kernel exposes an unstable 1305.6 MHz overclock at stock VDD level 7.
+CPU="/sys/devices/system/cpu/cpu0/cpufreq"
+if [ -d "$CPU" ]; then
+  [ -w "$CPU/scaling_min_freq" ] && echo 245760 > "$CPU/scaling_min_freq" 2>/dev/null || true
+  [ -w "$CPU/scaling_max_freq" ] && echo 800000 > "$CPU/scaling_max_freq" 2>/dev/null || true
+  if [ -w "$CPU/scaling_governor" ]; then
+    if grep -qw ondemand "$CPU/scaling_available_governors" 2>/dev/null; then
+      echo ondemand > "$CPU/scaling_governor" 2>/dev/null || true
+    elif grep -qw conservative "$CPU/scaling_available_governors" 2>/dev/null; then
+      echo conservative > "$CPU/scaling_governor" 2>/dev/null || true
+    fi
   fi
 fi
 

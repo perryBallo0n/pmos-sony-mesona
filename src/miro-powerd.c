@@ -493,8 +493,9 @@ static void wake_up(struct daemon *d)
     if (d->fds[TOUCH_FD].fd >= 0) ioctl(d->fds[TOUCH_FD].fd, EVIOCGRAB, 0);
     signal_refresher(SIGCONT);
     if (!signal_lock(SIGUSR2) && (was_sleeping || was_pending)) log("could not notify PIN locker of wake");
-    write_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "interactive", 0);
+    write_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "ondemand", 0);
     brightness(bl);
+    write_text(LED_PATH, "01 4 0\n", 0);
     write_text(LED_PATH, "01 5 1\n", 0);
     update_led(d, true);
     d->sleeping = d->dimmed = false;
@@ -531,6 +532,7 @@ static void check_sleep_ack(struct daemon *d, millis now)
             signal_refresher(SIGSTOP);
             int touch = d->fds[TOUCH_FD].fd;
             if (touch >= 0 && ioctl(touch, EVIOCGRAB, 1) < 0) log("touch grab failed: %s", strerror(errno));
+            write_text(LED_PATH, "01 4 0\n", 0);
             write_text(LED_PATH, "01 5 0\n", 0);
             update_led(d, true);
             d->sleeping = true;
@@ -850,6 +852,8 @@ static int poll_timeout(const struct daemon *d, millis now)
 static int event_loop(struct daemon *d)
 {
     run_audio(d);
+    write_text(LED_PATH, "01 4 0\n", 0);
+    write_text(LED_PATH, "01 5 1\n", 0);
     update_led(d, true);
     while (!quitting) {
         millis now = monotonic_ms();

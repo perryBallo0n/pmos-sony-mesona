@@ -27,12 +27,17 @@ done
 [ -b /dev/mmcblk0p15 ] || mknod -m 600 /dev/mmcblk0p15 b 179 15
 [ -b /dev/mmcblk0p16 ] || mknod -m 600 /dev/mmcblk0p16 b 179 16
 
-# GREEN LED + 100ms vibrate = kernel + /init started
+# WARM YELLOW LED (matches lightbulb boot logo) + 100ms vibrate
+echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
 echo "01 5 1" > /sys/class/led/fih_led/control 2>/dev/null || true
-echo 100 > /sys/class/timed_output/vibrator/enable 2>/dev/null || true
+echo "01 0 1" > /sys/class/led/fih_led/control 2>/dev/null || true
+echo "01 1 1" > /sys/class/led/fih_led/control 2>/dev/null || true
+printf '100' > /sys/class/vibrator/pmic-vib/control 2>/dev/null || true
 
 boot_recovery() {
   echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+  echo "01 0 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "01 1 0" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "Miro: booting Recovery" > /dev/kmsg
@@ -44,6 +49,9 @@ boot_recovery() {
 }
 
 boot_fastboot() {
+  echo "01 0 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "01 1 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "01 4 0" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "01 6 1" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "Miro: rebooting to Fastboot (bootloader)" > /dev/kmsg

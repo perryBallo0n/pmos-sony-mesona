@@ -30,7 +30,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC)** port with dual deskto
 - **Ретро-аркада 3-в-1 (`miro-arcade`)**:
   - Нативный C + Cairo сборник **Tetris**, **Snake** и **2048** с тач-кнопками, свайпами, поддержкой обеих ориентаций и сохранением рекордов (`~/.local/share/miro-arcade.scores`).
 - **Энергосбережение и быстрая загрузка**:
-  - CPU governor `interactive` во время работы (`04-miro-cpufreq.start`) и автоматический переход в `powersave` во сне (`miro-powerd`).
+  - CPU зафиксирован в безопасном заводском диапазоне **245–800 МГц** (устранён нестабильный разгон ядра FXP до `1305.6 МГц`, вызывавший зависания), governor `ondemand` во время работы (`04-miro-cpufreq.start`) и `powersave` во сне (`miro-powerd`).
   - Отключены дублирующиеся/ошибочные сервисы OpenRC (`zram-init`, `udev*`, `rfkill`), выставлен `clock_systohc="NO"` в `hwclock`.
   - Исправлен `audio route failed` в `miro-powerd` (`audio route -> speaker (dev=6)`).
 - **Единый скрипт сборки**: `src/build_runtime.sh` собирает все нативные C-компоненты, а `scripts/make_logo_rle.py` генерирует `/logo.rle` из любого изображения.
@@ -39,7 +39,7 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC)** port with dual deskto
 - **Полностью нативный C-рантайм** (PR #1 + PR #2 от `@xtalia`, ноль Python-демонов).
 - **Рабочий Bluetooth (`BCM4330B1`)**: `miro-bt-attach` + мост `libmiro_bt_mgmt.so` (MGMT v1.8 ↔ CAF 3.4 MGMT v0.1) + BlueZ 5.82 + Blueman + PulseAudio A2DP.
 - **Правый клик долгим нажатием** (~550 мс + короткое вибро 45 мс через `/sys/class/vibrator/pmic-vib/control`).
-- **Интерактивное меню загрузки (3 пункта)** (`postmarketOS`, `Recovery`, `Fastboot`) + кастомный логотип (`/logo.rle`).
+- **Интерактивное меню загрузки (3 пункта)** (`XPERIA MIRO`, пункты `postmarketOS`, `Recovery`, `Fastboot`) + кастомный логотип (`/logo.rle`) + **тёплый жёлтый диод** во время загрузки.
 - **Живые логи загрузки (`miro-fbcon`)** с принудительным включением подсветки `msmfb_bl0`.
 - **Тёмная тема (`Adwaita-dark` + `Onyx`)**, иконки **`Tango`**, обои **`Zoom`** (`image-style=5`).
 - **Стабильный модем (`miro-rmt-storage`)**, ZRAM 192 МБ, Wi-Fi (`bcmdhd`), звук ALSA/PulseAudio, `miro-usb-gui` (RNDIS ↔ USB Flash).

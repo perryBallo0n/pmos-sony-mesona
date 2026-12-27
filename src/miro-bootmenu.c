@@ -46,7 +46,7 @@ static const uint8_t FONT5X7[95][5] = {
 };
 
 static const char *ITEMS[NUM_ITEMS] = {
-    "postmarketOS (XFCE)",
+    "postmarketOS",
     "Recovery",
     "Fastboot (Bootloader)"
 };
@@ -116,7 +116,7 @@ static void render(int sel, int secs_left, int auto_active) {
     fill_rect(0, 0, W, 92, hdr);
     fill_rect(0, 92, W, 2, yellow);
 
-    draw_centered(22, "XPERIA", 2, yellow);
+    draw_centered(22, "XPERIA MIRO", 2, yellow);
     draw_centered(52, "BOOT MENU", 2, fg);
 
     for (int i = 0; i < NUM_ITEMS; i++) {
