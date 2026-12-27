@@ -1,7 +1,7 @@
 #!/sbin/busybox sh
 export PATH=/sbin:/bin:/usr/bin
 /sbin/busybox --install -s /sbin
-mkdir -p /proc /sys /dev /dev/pts /dev/shm /dev/input /dev/block /tmp /sysroot
+mkdir -p /proc /sys /dev /dev/pts /dev/shm /dev/input /dev/block /tmp /sysroot /etc
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs -o mode=755 tmpfs /dev
@@ -31,37 +31,48 @@ done
 echo "01 5 1" > /sys/class/led/fih_led/control 2>/dev/null || true
 echo 100 > /sys/class/timed_output/vibrator/enable 2>/dev/null || true
 
-twrp_boot() {
+boot_recovery() {
   echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
   echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
   echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
-  echo "Miro: starting TWRP from initramfs" > /dev/kmsg
-  # The Android init must see PID 1 and mount its own dev/proc/sys in this root.
-  exec /sbin/busybox chroot /twrp /init
+  echo "Miro: booting Recovery" > /dev/kmsg
+  mkdir -p /recovery_root
+  mount -t tmpfs tmpfs /recovery_root
+  cd /recovery_root
+  gunzip -c /recovery.cpio.gz | cpio -idmu
+  exec switch_root /recovery_root /init
 }
 
-if [ -x /twrp/init ]; then
-  case " $(cat /proc/cmdline) " in *" miro.recovery=1 "*) twrp_boot;; esac
-  if /sbin/miro-recovery-key; then
-    twrp_boot
-  fi
+boot_fastboot() {
+  echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "01 6 1" > /sys/class/led/fih_led/control 2>/dev/null || true
+  echo "Miro: rebooting to Fastboot (bootloader)" > /dev/kmsg
+  sync
+  exec /sbin/miro-restart2 --apply
+}
+
+# Respect kernel cmdline miro.recovery=1 or Vol- hold
+case " $(cat /proc/cmdline) " in
+  *" miro.recovery=1 "*) boot_recovery ;;
+esac
+if [ -x /sbin/miro-recovery-key ] && /sbin/miro-recovery-key; then
+  boot_recovery
 fi
 
-# Official Sony Xperia Miro RNDIS config (0fce:7146, bDeviceClass 224)
-if [ -d /sys/class/android_usb/android0 ]; then
-  echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
-  echo Sony > /sys/class/android_usb/android0/f_rndis/manufacturer 2>/dev/null || true
-  echo 0fce > /sys/class/android_usb/android0/f_rndis/vendorID 2>/dev/null || true
-  echo 1 > /sys/class/android_usb/android0/f_rndis/wceis 2>/dev/null || true
-  echo 0fce > /sys/class/android_usb/android0/idVendor 2>/dev/null || true
-  echo 7146 > /sys/class/android_usb/android0/idProduct 2>/dev/null || true
-  echo rndis > /sys/class/android_usb/android0/functions 2>/dev/null || true
-  echo 224 > /sys/class/android_usb/android0/bDeviceClass 2>/dev/null || true
-  echo 1 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+# 3-way boot menu (1=pmOS, 2=Recovery, 3=Fastboot)
+CHOICE=1
+if [ -x /sbin/miro-bootmenu ]; then
+  /sbin/miro-bootmenu
+  CHOICE=$?
 fi
-ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
 
-# The block node already exists; retry the mount itself until eMMC is ready.
+if [ "$CHOICE" = "2" ]; then
+  boot_recovery
+elif [ "$CHOICE" = "3" ]; then
+  boot_fastboot
+fi
+
+# Mount Standalone postmarketOS rootfs on mmcblk0p15 BEFORE touching android_usb
 i=0
 while ! mount -t ext4 -o rw /dev/mmcblk0p15 /sysroot 2>/tmp/mount.err; do
   [ "$i" -lt 6 ] || break
@@ -70,24 +81,29 @@ while ! mount -t ext4 -o rw /dev/mmcblk0p15 /sysroot 2>/tmp/mount.err; do
 done
 
 if [ -L /sysroot/sbin/init ] || [ -x /sysroot/sbin/init ]; then
-  request=/sysroot/var/lib/miro-recovery-once
-  if [ -x /twrp/init ] && [ -d "$request" ] && rmdir "$request" && umount /sysroot; then
-    twrp_boot
+  if [ -d /sysroot/var/lib/miro-recovery-once ] && rmdir /sysroot/var/lib/miro-recovery-once; then
+    umount /sysroot 2>/dev/null || true
+    boot_recovery
   fi
+  # Official Sony Xperia Miro RNDIS config (0fce:7146, bDeviceClass 224)
+  if [ -d /sys/class/android_usb/android0 ]; then
+    echo 0 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+    echo Sony > /sys/class/android_usb/android0/f_rndis/manufacturer 2>/dev/null || true
+    echo 0fce > /sys/class/android_usb/android0/f_rndis/vendorID 2>/dev/null || true
+    echo 1 > /sys/class/android_usb/android0/f_rndis/wceis 2>/dev/null || true
+    echo 0fce > /sys/class/android_usb/android0/idVendor 2>/dev/null || true
+    echo 7146 > /sys/class/android_usb/android0/idProduct 2>/dev/null || true
+    echo rndis > /sys/class/android_usb/android0/functions 2>/dev/null || true
+    echo 224 > /sys/class/android_usb/android0/bDeviceClass 2>/dev/null || true
+    echo 1 > /sys/class/android_usb/android0/enable 2>/dev/null || true
+  fi
+  ifconfig rndis0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
   mount --move /dev /sysroot/dev
   mount --move /proc /sysroot/proc
   mount --move /sys /sysroot/sys
   exec switch_root /sysroot /sbin/init
 fi
 
-# Do not leave a mounted postmarketOS root behind when entering recovery.
-if [ -x /twrp/init ] &&
-   { ! grep -q ' /sysroot ' /proc/mounts || umount /sysroot; }; then
-  twrp_boot
-fi
-
-# Keep the boot failure indication without exposing an unauthenticated shell.
-echo "01 5 0" > /sys/class/led/fih_led/control 2>/dev/null || true
-echo "01 4 1" > /sys/class/led/fih_led/control 2>/dev/null || true
-echo "Miro: cannot mount the postmarketOS root filesystem" > /dev/kmsg
-while true; do sleep 10; done
+# Fallback to Recovery if pmOS rootfs is missing
+umount /sysroot 2>/dev/null || true
+boot_recovery

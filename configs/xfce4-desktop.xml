@@ -12,28 +12,28 @@
       <property name="monitor0" type="empty">
         <property name="workspace0" type="empty">
           <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
-          <property name="image-style" type="int" value="4"/>
+          <property name="image-style" type="int" value="5"/>
         </property>
         <property name="workspace1" type="empty">
           <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
-          <property name="image-style" type="int" value="4"/>
+          <property name="image-style" type="int" value="5"/>
         </property>
         <property name="image-path" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
         <property name="image-show" type="bool" value="true"/>
-        <property name="image-style" type="int" value="4"/>
+        <property name="image-style" type="int" value="5"/>
       </property>
       <property name="monitordefault" type="empty">
         <property name="workspace0" type="empty">
           <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
-          <property name="image-style" type="int" value="4"/>
+          <property name="image-style" type="int" value="5"/>
         </property>
         <property name="workspace1" type="empty">
           <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
-          <property name="image-style" type="int" value="4"/>
+          <property name="image-style" type="int" value="5"/>
         </property>
         <property name="image-path" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
         <property name="image-show" type="bool" value="true"/>
-        <property name="image-style" type="int" value="4"/>
+        <property name="image-style" type="int" value="5"/>
       </property>
     </property>
   </property>

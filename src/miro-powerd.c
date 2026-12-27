@@ -63,11 +63,14 @@ struct config {
 struct input_device { char path[PATH_MAX], name[128]; };
 enum vkey { NO_KEY, BACK, HOME, MENU };
 struct touch {
-    bool have_x, have_y, have_pressure, dropped;
+    bool have_x, have_y, have_pressure, have_any_mt, dropped;
     int x, y, pressure;
     enum vkey key;
     int key_x, key_y;
     millis started;
+    bool screen_down, screen_moved, rclick_armed;
+    int press_x, press_y;
+    millis press_started;
 };
 
 enum { SIG_FD, POWER_FD, VOLUME_FD, TOUCH_FD, FD_COUNT };
@@ -661,26 +664,59 @@ static void touch_event(struct daemon *d, const struct evdev_event *ev, millis n
         *t = (struct touch){.dropped = true};
     } else if (ev->type == EV_SYN && ev->code == SYN_REPORT) {
         if (!t->dropped) {
-            if (t->have_y && (!t->have_pressure || t->pressure > 0)) {
-                if (t->have_x && t->y > BEZEL_Y_THRESHOLD) {
+            bool active = t->have_any_mt && (!t->have_pressure || t->pressure > 0);
+            if (active) {
+                if (t->y > BEZEL_Y_THRESHOLD) {
+                    t->screen_down = t->screen_moved = t->rclick_armed = false;
                     if (t->key == NO_KEY) {
                         t->key = t->x < 341 ? BACK : t->x < 683 ? HOME : MENU;
                         t->started = now;
                     }
                     t->key_x = t->x;
                     t->key_y = t->y;
+                } else {
+                    if (!t->screen_down) {
+                        t->screen_down = true;
+                        t->screen_moved = false;
+                        t->rclick_armed = false;
+                        t->press_x = t->x;
+                        t->press_y = t->y;
+                        t->press_started = now;
+                    } else if (abs(t->x - t->press_x) > 64 || abs(t->y - t->press_y) > 64) {
+                        t->screen_moved = true;
+                        t->rclick_armed = false;
+                    }
                 }
-            } else if (t->key != NO_KEY) {
-                fire_vkey(d, now);
-                t->key = NO_KEY;
+            } else {
+                if (t->rclick_armed) {
+                    t->rclick_armed = false;
+                    if (!d->sleeping && !d->awaiting_lock && text_is(LOCK_STATE_FILE, "unlocked")) {
+                        log("rclick fired x=%d y=%d", t->press_x, t->press_y);
+                        char *rcmd[] = {"sh", "-c", "sleep 0.04; xdotool click 3", NULL};
+                        for (int i = VKEY_JOB; i < JOB_COUNT; ++i) {
+                            if (!d->children[i].pid) {
+                                if (!start_child(&d->children[i], rcmd, X11_ENV, false, 3000))
+                                    log("cannot start rclick command: %s", strerror(errno));
+                                break;
+                            }
+                        }
+                    }
+                }
+                t->screen_down = t->screen_moved = t->rclick_armed = false;
+                if (t->key != NO_KEY) {
+                    fire_vkey(d, now);
+                    t->key = NO_KEY;
+                }
             }
         }
-        t->have_x = t->have_y = t->have_pressure = t->dropped = false;
+        t->have_x = t->have_y = t->have_pressure = t->have_any_mt = t->dropped = false;
     } else if (!t->dropped && ev->type == EV_ABS) {
         switch (ev->code) {
-        case ABS_MT_POSITION_X: t->x = ev->value; t->have_x = true; break;
-        case ABS_MT_POSITION_Y: t->y = ev->value; t->have_y = true; break;
-        case ABS_MT_PRESSURE: t->pressure = ev->value; t->have_pressure = true; break;
+        case ABS_MT_POSITION_X: t->x = ev->value; t->have_x = true; t->have_any_mt = true; break;
+        case ABS_MT_POSITION_Y: t->y = ev->value; t->have_y = true; t->have_any_mt = true; break;
+        case ABS_MT_PRESSURE: t->pressure = ev->value; t->have_pressure = true; t->have_any_mt = true; break;
+        case ABS_MT_TOUCH_MAJOR: t->have_any_mt = true; break;
+        case ABS_MT_TRACKING_ID: t->have_any_mt = true; break;
         }
     }
 }
@@ -801,6 +837,9 @@ static int poll_timeout(const struct daemon *d, millis now)
     }
     if (d->power_pressed && !d->power_held && d->press_time + POWER_HOLD_MS < deadline)
         deadline = d->press_time + POWER_HOLD_MS;
+    if (d->touch.screen_down && !d->touch.screen_moved && !d->touch.rclick_armed &&
+        !d->sleeping && !d->awaiting_lock && d->touch.press_started + 550 < deadline)
+        deadline = d->touch.press_started + 550;
     for (int i = 0; i < JOB_COUNT; ++i)
         if (d->children[i].pid && d->children[i].deadline && d->children[i].deadline < deadline)
             deadline = d->children[i].deadline;
@@ -830,6 +869,16 @@ static int event_loop(struct daemon *d)
         check_sleep_ack(d, now);
         collect_children(d, now);
         power_hold(d, now);
+        if (d->touch.screen_down && !d->touch.screen_moved && !d->touch.rclick_armed &&
+            !d->sleeping && !d->awaiting_lock && now - d->touch.press_started >= 550) {
+            if (text_is(LOCK_STATE_FILE, "unlocked")) {
+                d->touch.rclick_armed = true;
+                write_text("/sys/class/vibrator/pmic-vib/control", "45", 0);
+                log("rclick armed x=%d y=%d", d->touch.press_x, d->touch.press_y);
+            } else {
+                d->touch.screen_moved = true;
+            }
+        }
         if (now >= d->jack_check) {
             d->jack_check = now + 1500;
             bool jack = read_jack();

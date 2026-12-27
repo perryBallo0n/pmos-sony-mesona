@@ -12,24 +12,23 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 
 ---
 
-## Что работает / Features (v4)
+## Что работает / Features (v5)
+- **Полностью нативный C-рантайм (PR #1 + PR #2)**: все фоновые утилиты (`miro-powerd`, `miro-power-menu`, `miro-lock`, `miro-kbd`, `miro-usb-gui`, `miro-winfit`, `miro-restart2`, `miro-recovery-key`, `miro-rmt-storage`, `miro-bootmenu`, `miro-fbcon`) написаны на C — ноль Python-демонов в оперативной памяти.
+- **Рабочий Bluetooth (`BCM4330B1`)**: инициализация чипа `/dev/ttyHS0` через `miro-bt-attach`, мост **`libmiro_bt_mgmt.so`** (MGMT v1.8 ↔ CAF Linux 3.4 MGMT v0.1, обход бага `remove_uuid(BT_UUID_ANY)`), **BlueZ 5.82**, **Blueman** и **PulseAudio A2DP** (LDAC, aptX HD, aptX, SBC, SBC-XQ, FastStream).
+- **Долгое нажатие = правый клик**: удержание пальца ~550 мс на разблокированном экране даёт короткий виброотклик 45 мс (`/sys/class/vibrator/pmic-vib/control`) и открывает контекстное меню сразу после отпускания пальца (`miro-powerd`).
+- **Интерактивное меню загрузки (3 пункта) и кастомное лого**: `1. postmarketOS (XFCE)` (автозагрузка 5 с), `2. Recovery`, `3. Fastboot (Bootloader)` (`miro-bootmenu.c`), компактный пиксельный логотип с лампочкой и жёлтой надписью `XPERIA` (`/logo.rle`).
+- **Живые логи загрузки (`miro-fbcon`)**: корректное принудительное включение подсветки `msmfb_bl0` (`115 → 127`) после закрытия меню загрузки и плавный вывод `dmesg` + OpenRC `rc.log` через `FBIOPAN_DISPLAY`.
+- **Тёмная тема и полные иконки по умолчанию**: GTK `Adwaita-dark`, тема окон `Onyx`, полная тема иконок **`Tango`** (`4,281` иконок), режим обоев **`Zoom`** (`image-style=5`).
 - **Стабильная работа без ребутов**: собственный открытый C-демон **`miro-rmt-storage`** обслуживает запросы модема (`/boot/modem_fs1`, `fs2`, `fsg`), возвращает `RMT_STORAGE_SEND_STATUS` (`rc=0`) и отпускает `wakelock "rmt_storage"`.
-- **Автономная загрузка** с раздела `userdata` (`mmcblk0p15`, `711.6M` usable ext4) и ядра `boot.img` (`mmcblk0p3`). Раздел Android `/system` (`mmcblk0p10`) **не затрагивается**.
-- **Живые логи загрузки** (`miro-fbcon`) и исправленная цветопередача `msm_fb` (`libmiro_fb_fix.so`).
+- **Автономная загрузка (Standalone)** с раздела `userdata` (`mmcblk0p15`, `711.6M` usable ext4) и ядра `boot-v5.img` (`mmcblk0p3`). Раздел Android `/system` (`mmcblk0p10`) **не затрагивается**. Форматирование в Recovery использует `mke2fs -E nodiscard` для стабильной работы с eMMC Sony.
+- **Сервис перезагрузки OpenRC (`miro-reboot-target`)**: в shutdown runlevel для надёжного входа в `Recovery` / `Fastboot` прямо из меню питания (`miro-power-menu`).
 - **ZRAM 192 МБ** (`05-miro-zram.start`, приоритет `100`, `vm.swappiness=80`, `vm.page-cluster=0`).
 - **XFCE 4.20**: Whisker Menu, Thunar, Mousepad, xfce4-terminal, Ristretto, Task Manager, App Finder, `xarchiver`, `xfce4-screenshooter`, `xfce4-notifyd`, `xfce4-clipman-plugin`, `xfce4-power-manager`.
-- **Рабочие кнопки Перезагрузка и Выключение** в меню `Log out user` (polkit `org.xfce.session.*`).
-- **Скрыт пустой XFCE PolicyKit Agent** (`~/.config/autostart/xfce-polkit.desktop`).
-- **Корректная смена и масштабирование обоев**: режим `Scaled` (`image-style=4`, вписываются в `320×480` без обрезки) + синхронизация `monitor0 → monitordefault` утилитой `miro-winfit`.
-- **Удобная прокрутка списков без перетаскивания окон**: `-GtkWidget-window-dragging: false`, широкие постоянные скроллбары (`14×28`), `GTK_OVERLAY_SCROLLING=0`, `DndDragThreshold=28`.
-- **Лёгкие приложения**: **NetSurf** (браузер), **Zathura** (PDF via poppler), **mpg123** (аудиоплеер), **xdotool**.
 - **Wi-Fi (`bcmdhd` BCM4330B1)** через `NetworkManager` / `nm-applet` с рабочими секретами (`gnome-keyring-daemon`) и RTNL-фильтром для Linux 3.4 (`libmiro_nm_fix.so`).
-- **Экран входа/блокировки** (`miro-lock` + setuid `miro-checkpw`) и **кнопка питания** (гашение и пробуждение экрана, `miro-powerd`).
-- **Автосон и питание**: предварительное затемнение перед сном (`IDLE_TIMEOUT=120s`, от USB `300s`, настройка в `/etc/miro-powerd.conf`), уважение XFCE Presentation Mode, ползунок яркости и процент батареи в панели (`power-manager-plugin`), LED-индикация заряда/батареи (зелёный ≥90% на зарядке, жёлтый 15–89%, красный <15%, мигающий красный при разряде ≤15%).
+- **Экран входа/блокировки** (`miro-lock` + setuid `miro-checkpw`) и **кнопка питания** (гашение/пробуждение экрана и меню питания при удержании, `miro-powerd`).
 - **Звук**: ALSA `/dev/snd/*` + **PulseAudio** (`miro_out`, `enable-memfd = no`), аппаратные кнопки громкости (`±4 dB`) и автопереключение динамик ↔ наушники 3.5 мм.
 - **Передача файлов по USB**: SFTP, автомонтирование 2.0 ГБ FAT32 (`mmcblk0p16`) в `/home/user/Storage` и GUI-переключатель **USB Mode** (`0fce:7146` RNDIS ↔ `0fce:e146` USB Flash Drive).
-- **Тач-оптимизация под 320×480**: экранная клавиатура (`miro-kbd`), одиночный тап в Thunar/на рабочем столе, компактный GTK3 CSS и автоподгонка окон (`miro-winfit`).
-- **Постоянные фиксы совместимости с Linux 3.4**: `libmiro_compat.so` (`statx`, `faccessat`, `getrandom`, `getentropy`), `libmiro_nm_fix.so` (`sd_uid_get_sessions`, RTNL attribute sanitizer), `libmiro_fb_fix.so` (`msm_fb` RGBA + фильтр нижних сенсорных кнопок).
+- **Постоянные фиксы совместимости с Linux 3.4**: `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `libmiro_bt_mgmt.so`.
 
 ---
 
@@ -48,72 +47,36 @@ A full **postmarketOS v25.06 (Alpine Linux 3.22, OpenRC) + XFCE 4.20** port for 
 - **User:** `user`
 - **Password / PIN:** `147147`
 - **USB SSH / SFTP (RNDIS):** `ssh user@172.16.42.1` (хост-ключи SSH генерируются заново при первой загрузке)
-- Временный отладочный порт `telnetd` (2323) отключён.
 
 ---
 
 ## Установка / Installation
 
-### Способ 1: Fastboot (`xperia-miro-pmos-xfce-v4-fastboot.zip`)
-1. Переведите телефон в режим **Fastboot**: выключите → зажмите **Vol+** → подключите USB (синий светодиод).
-2. Распакуйте архив и запустите:
-   - Windows: `flash.bat`
-   - Linux/macOS: `./flash.sh`
-   - Или вручную:
-     ```sh
-     fastboot flash boot boot.img
-     fastboot flash userdata userdata.img
-     fastboot reboot
-     ```
-3. Дождитесь экрана входа и введите PIN `147147` + `OK`.
-
-### Способ 2: TWRP / CWM Recovery (`xperia-miro-pmos-xfce-v4-recovery.zip`)
-1. Скопируйте архив на SD-карту и перезагрузитесь в Recovery.
-2. Установите `xperia-miro-pmos-xfce-v4-recovery.zip` (скрипт сам отформатирует `mmcblk0p15` в Linux 3.4 ext4 без `metadata_csum`/`64bit`, распакует `rootfs.tar.gz` и прошьёт `boot.img` в `mmcblk0p3`).
+### Основной способ: TWRP / CWM Recovery (`xperia-miro-pmos-xfce-v5-recovery.zip`)
+1. Скопируйте `xperia-miro-pmos-xfce-v5-recovery.zip` на SD-карту и перезагрузитесь в Recovery (зажать **Vol-** при включении или выбрать пункт `2. Recovery` в меню загрузки).
+2. Установите архив — скрипт сам отформатирует `mmcblk0p15` в Linux 3.4 ext4 (`-E nodiscard`), распакует `rootfs.tar.gz` и прошьёт `boot.img` в `mmcblk0p3`.
 3. Выберите **Reboot System**.
 
+### Обновление только ядра / меню загрузки: Fastboot (`boot-v5.img`)
+> **Примечание:** загрузчик Sony S1 Fastboot не поддерживает прошивку больших образов `userdata.img` (лимит `max-download-size`, неподдерживаемый chunk `0xcac2` и сброс всего раздела на каждом `-S` чанке). Поэтому полная установка выполняется через **Recovery ZIP**, а через Fastboot прошивается только `boot-v5.img`.
+
+```sh
+fastboot flash boot boot-v5.img
+fastboot reboot
+```
+
 ### Возврат в Android / Returning to Android
-Раздел `/system` (`mmcblk0p10`) не изменяется — для возврата достаточно прошить обратно ваш бэкап `boot.img` от Android (`fastboot flash boot boot_backup.img`) и при необходимости выполнить `fastboot erase userdata` / wipe `/data` в Recovery.
+Раздел `/system` (`mmcblk0p10`) не изменяется — для возврата достаточно прошить обратно ваш бэкап `boot.img` от Android (`fastboot flash boot boot_backup.img`) и при необходимости выполнить wipe `/data` в Recovery.
 
 ---
 
 ## Структура репозитория / Repository Layout
-- `src/` — C-исходники и скрипты кросс-компиляции (`miro-rmt-storage.c`, `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`, `miro-checkpw`, `miro-fbcon`).
-- `scripts/` — shell-утилиты (`miro-usb-mode`, `miro-kbd-toggle`, `xflock4`) и сборка (`build_boot_final.sh`, `build_firmware.sh`).
-- `configs/` — OpenRC `local.d`, `miro-powerd.conf`, Xorg, Polkit, doas, ALSA/PulseAudio, GTK3 CSS и XFCE XML-конфиги.
+- `src/` — C-исходники и скрипты кросс-компиляции (`miro-powerd.c`, `miro-bt-attach.c`, `libmiro_bt_mgmt.c`, `miro-bootmenu.c`, `miro-fbcon.c`, `miro-rmt-storage.c`, `miro-power-menu.c`, `miro-lock.c`, `miro-kbd.c`, `miro-usb-gui.c`, `miro-winfit.c`, `miro-checkpw.c`, `miro-restart2.c`, `miro-recovery-key.c`, `libmiro_compat.so`, `libmiro_nm_fix.so`, `libmiro_fb_fix.so`).
+- `scripts/` — shell-утилиты (`miro-usb-mode`, `miro-kbd-toggle`, `miro-request-reboot`, `miro-reboot-target`, `xflock4`) и сборка (`build_boot_final.sh`, `build_firmware.sh`).
+- `configs/` — OpenRC `local.d` (включая `18-miro-bluetooth.start`), `miro-initramfs.init`, `miro-powerd.conf`, Xorg, Polkit, doas, ALSA/PulseAudio, GTK3 (`Adwaita-dark` + `Tango`) и XFCE XML-конфиги (`image-style=5`).
 
 ### Сборка программ и загрузочного образа
 
 В Alpine ARMv7 установите `build-base`, `pkgconf`, `libx11-dev`, `libxtst-dev`, `cairo-dev`, `gtk+3.0-dev`, `linux-headers` и `xfconf-dev`. Из корня репозитория: `sh src/build_runtime.sh`. Для кросс-сборки задайте `CC` и `PKG_CONFIG` для ARMv7/musl. Сборщик прошивки ожидает программы в `build/miro-runtime` или `MIRO_NATIVE_DIR`.
 
-`sh scripts/build_boot_final.sh boot-pmos-final.img` упаковывает собранное ядро из `CM_TREE` (по умолчанию `/root/cm12.1`). Нужен `mkbootfs` из дерева сборки или путь `MIRO_MKBOOTFS`. Передайте результат сборщику прошивки через `BOOT_IMG`. Python для упаковки не нужен.
-
-Личные данные (пароли Wi-Fi, SSH-ключи, содержимое `/home/user/Storage`, кэши и логи) из образов и репозитория удалены.
-
-### Питание в XFCE
-
-Откройте **Питание Miro** в меню приложений или удерживайте кнопку питания около секунды на разблокированном телефоне. Короткое нажатие по-прежнему гасит или будит экран. Меню предлагает выключение, перезагрузку, Recovery и Fastboot; каждое действие требует подтверждения. Fastboot зависит от загрузчика Sony. Если программный переход не работает, выключите телефон и подключите USB с зажатой **Vol+**.
-
-### TWRP внутри boot.img (Xperia Miro / ST23i)
-
-В `TWRP_miro.zip` используется только `recovery.tar`; Android-установщик не запускается. Вариант запускается удержанием **Vol−** с момента включения, обычная загрузка работает без нажатия. Дополнительный аргумент ядра `miro.recovery=1` также выбирает TWRP. Если корень postmarketOS не монтируется, загрузчик initramfs открывает TWRP. Для возврата в обычный режим перезапустите телефон без удержания кнопки.
-
-Для одноразового входа из postmarketOS выполните `doas mkdir -m 700 /var/lib/miro-recovery-once` и `doas reboot`. Перед запуском TWRP запрос удаляется, а корневой раздел размонтируется.
-
-Встроенное FAT32-хранилище (`mmcblk0p16`) автоматически монтируется только для чтения. **Install** открывает его сразу; в **Advanced → File Manager** оно доступно по пути `/internal_sd`. В списке томов для монтирования и очистки его нет; в карту разделов TWRP включена только внешняя microSD. В **Advanced → Terminal Command** можно проверить `/dev/block/mmcblk0` и `mmcblk0p15` (`sfdisk --dump`, `e2fsck -fn`); изменение разметки делайте только после внешнего бэкапа. ADB выключен.
-
-Android-прошивка, записывающая `boot.img`, заменит и встроенный TWRP. Чтобы сохранить доступ к TWRP после перехода на Android, нужен совмещённый образ на основе `boot.img` выбранной Android-прошивки. Образ postmarketOS его не заменяет.
-
-Сборка на компьютере, где есть Python 3 и ARMv7-кросс-компилятор:
-
-```sh
-cc -std=c11 -O2 src/miro-mkbootelf.c -o miro-mkbootelf
-arm-linux-musleabihf-gcc -O2 -static src/miro-recovery-key.c -o miro-recovery-key
-python3 scripts/build_miro_twrp_boot.py \
-  --firmware xperia-miro-pmos-xfce-v4-recovery.zip --twrp TWRP_miro.zip \
-  --key-detector miro-recovery-key --packer miro-mkbootelf --output out/miro-twrp
-```
-
-Результат — `boot-twrp.img` и `boot-original.img` для отката. На телефоне проверьте Fastboot вручную (выключить, **Vol+** и подключить USB) до записи. Для проверки меняется только `boot`: не прошивайте `userdata` и не устанавливайте полный ZIP. Проверьте обычную загрузку, вход по Vol−, экран и сенсор TWRP, отсутствие `/data` и `/boot` в списке томов и доступ к терминалу. Откат — `fastboot flash boot boot-original.img`.
-
-`--strip-serial` удаляет `androidboot.serialno` из нового образа. Копия `boot-original.img` намеренно исходная; не публикуйте её. Перед распространением бинарного образа проверьте наличие точных исходников ядра, TWRP и прочих включённых компонентов и выполните их лицензионные условия.
+`sh scripts/build_boot_final.sh boot-pmos-final.img` упаковывает собранное ядро из `CM_TREE` (по умолчанию `/root/cm12.1`). Нужен `mkbootfs` из дерева сборки или путь `MIRO_MKBOOTFS`. Передайте результат сборщику прошивки через `BOOT_IMG`.

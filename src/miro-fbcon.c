@@ -13,45 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Minimal Linux 32-bit fbdev ABI (matches <linux/fb.h>) */
-#define FBIOGET_VSCREENINFO 0x4600
-#define FBIOGET_FSCREENINFO 0x4602
-#define FBIOPAN_DISPLAY     0x4606
-
-struct fb_bitfield {
-    uint32_t offset;
-    uint32_t length;
-    uint32_t msb_right;
-};
-
-struct fb_fix_screeninfo {
-    char id[16];
-    unsigned long smem_start;
-    uint32_t smem_len;
-    uint32_t type;
-    uint32_t type_aux;
-    uint32_t visual;
-    uint16_t xpanstep;
-    uint16_t ypanstep;
-    uint16_t ywrapstep;
-    uint32_t line_length;
-    unsigned long mmio_start;
-    uint32_t mmio_len;
-    uint32_t accel;
-    uint16_t capabilities;
-    uint16_t reserved[2];
-};
-
-struct fb_var_screeninfo {
-    uint32_t xres, yres, xres_virtual, yres_virtual;
-    uint32_t xoffset, yoffset;
-    uint32_t bits_per_pixel, grayscale;
-    struct fb_bitfield red, green, blue, transp;
-    uint32_t nonstd, activate, height, width, accel_flags;
-    uint32_t pixclock, left_margin, right_margin, upper_margin, lower_margin;
-    uint32_t hsync_len, vsync_len, sync, vmode, rotate, colorspace;
-    uint32_t reserved[4];
-};
+#include <linux/fb.h>
 
 /* Classic 5x7 ASCII bitmap font (chars 32..126), 5 column bytes per glyph,
  * bit 0 = top row, bit 6 = bottom row. */
@@ -224,6 +186,8 @@ static uint32_t pack_rgb(uint8_t r, uint8_t g, uint8_t b) {
     return ((uint32_t)0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | (uint32_t)r;
 }
 
+static int g_flushes = 0;
+
 static void fb_log(const char *msg) {
     int fd = open("/var/log/miro-fbcon.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) {
@@ -231,6 +195,28 @@ static void fb_log(const char *msg) {
         ssize_t r = write(fd, msg, n);
         (void)r;
         close(fd);
+    }
+}
+
+static void ensure_backlight(void) {
+    const char *path = "/sys/class/backlight/msmfb_bl0/brightness";
+    const char *vals[2] = { "115\n", "127\n" };
+    char logbuf[128];
+    for (int i = 0; i < 2; i++) {
+        int fd = open(path, O_WRONLY);
+        if (fd < 0) {
+            snprintf(logbuf, sizeof(logbuf), "[miro-fbcon] backlight open failed errno=%d\n", errno);
+            fb_log(logbuf);
+            return;
+        }
+        size_t len = strlen(vals[i]);
+        ssize_t w = write(fd, vals[i], len);
+        int err = (w < 0) ? errno : 0;
+        close(fd);
+        snprintf(logbuf, sizeof(logbuf), "[miro-fbcon] backlight write %d w=%zd errno=%d\n",
+                 i == 0 ? 115 : 127, w, err);
+        fb_log(logbuf);
+        if (i == 0) usleep(10000);
     }
 }
 
@@ -400,8 +386,17 @@ static void fb_flush(void) {
     }
     g_vinfo.xoffset = 0;
     g_vinfo.yoffset = 0;
-    g_vinfo.activate = 0; /* FB_ACTIVATE_NOW */
-    ioctl(g_fb, FBIOPAN_DISPLAY, &g_vinfo);
+    g_vinfo.activate = FB_ACTIVATE_NOW;
+    int rc = ioctl(g_fb, FBIOPAN_DISPLAY, &g_vinfo);
+    int err = (rc < 0) ? errno : 0;
+    g_flushes++;
+    static int first_pan_logged = 0;
+    if (!first_pan_logged) {
+        char logbuf[96];
+        snprintf(logbuf, sizeof(logbuf), "[miro-fbcon] first pan rc=%d errno=%d\n", rc, err);
+        fb_log(logbuf);
+        first_pan_logged = 1;
+    }
 }
 
 static int is_noisy_kmsg(const char *line) {
@@ -532,6 +527,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    ensure_backlight();
+
     grid_clear();
     grid_puts("postmarketOS v25.06 (Alpine 3.22) - Xperia Miro", COL_BCYAN);
     grid_newline();
@@ -547,6 +544,7 @@ int main(int argc, char **argv) {
 
     int rcfd = -1;
     off_t rc_off = 0;
+    unsigned long rc_bytes_total = 0;
     int gui_msg_shown = 0;
     char buf[2048];
     const char *exit_reason = "sigterm";
@@ -554,6 +552,7 @@ int main(int argc, char **argv) {
     struct timespec start_ts, now_ts;
     clock_gettime(CLOCK_MONOTONIC, &start_ts);
 
+    int tick = 0;
     while (!g_stop) {
         if (access("/tmp/.X0-lock", F_OK) == 0 || access("/tmp/.X11-unix/X0", F_OK) == 0) {
             exit_reason = "X0_ready";
@@ -584,26 +583,29 @@ int main(int argc, char **argv) {
                 while ((r = read(rcfd, buf, sizeof(buf))) > 0) {
                     feed_ansi(buf, (size_t)r);
                     rc_off += r;
+                    rc_bytes_total += (unsigned long)r;
                     dirty = 1;
                 }
             }
         }
 
         if (!gui_msg_shown && access("/var/log/miro-gui.log", F_OK) == 0) {
-            grid_puts("Starting X11 Openbox...", COL_BGREEN);
+            grid_puts("Starting XFCE 4.20...", COL_BGREEN);
             grid_newline();
             gui_msg_shown = 1;
             dirty = 1;
         }
 
-        if (dirty)
+        if (dirty || (tick % 3 == 0))
             fb_flush();
 
+        tick++;
         usleep(100000);
     }
 
-    char msg[64];
-    snprintf(msg, sizeof(msg), "[miro-fbcon] exiting reason=%s\n", exit_reason);
+    char msg[128];
+    snprintf(msg, sizeof(msg), "[miro-fbcon] exiting reason=%s rc_bytes=%lu flushes=%d\n",
+             exit_reason, rc_bytes_total, g_flushes);
     fb_log(msg);
     if (rcfd >= 0) close(rcfd);
     munmap(g_fbmem, g_fblen);

@@ -1,0 +1,48 @@
+#!/bin/sh
+if [ ! -e /dev/ttyHS0 ] && [ -r /sys/class/tty/ttyHS0/dev ]; then
+  IFS=: read -r MAJ MIN < /sys/class/tty/ttyHS0/dev
+  [ -n "$MAJ" ] && [ -n "$MIN" ] && mknod -m 660 /dev/ttyHS0 c "$MAJ" "$MIN"
+fi
+
+if [ -x /usr/local/sbin/miro-bt-attach ] && [ -f /lib/firmware/brcm/BCM4330B1_002.001.003.0750.0775.hcd ]; then
+  (
+    exec >/var/log/miro-bluetooth.log 2>&1
+    echo "[miro-bt] starting at $(date)"
+    if ! pidof miro-bt-attach >/dev/null 2>&1; then
+      setsid /usr/local/sbin/miro-bt-attach </dev/null >/var/log/miro-bt-attach.log 2>&1 &
+    fi
+    i=0
+    while [ $i -lt 15 ]; do
+      [ -d /sys/class/bluetooth/hci0 ] && break
+      sleep 1
+      i=$((i+1))
+    done
+    if [ -d /sys/class/bluetooth/hci0 ]; then
+      echo "[miro-bt] hci0 ready"
+      j=0
+      while [ $j -lt 15 ]; do
+        [ -S /run/dbus/system_bus_socket ] && break
+        sleep 1
+        j=$((j+1))
+      done
+      if [ -S /run/dbus/system_bus_socket ]; then
+        echo "[miro-bt] dbus ready"
+      else
+        echo "[miro-bt] WARNING: dbus socket not ready after 15s"
+      fi
+      if ! pidof bluetoothd >/dev/null 2>&1 && [ -x /usr/lib/bluetooth/bluetoothd ]; then
+        if [ -f /usr/local/lib/libmiro_bt_mgmt.so ]; then
+          setsid env LD_PRELOAD=/usr/local/lib/libmiro_bt_mgmt.so /usr/lib/bluetooth/bluetoothd -n --noplugin=sap </dev/null >/var/log/bluetoothd.log 2>&1 &
+        else
+          setsid /usr/lib/bluetooth/bluetoothd -n --noplugin=sap </dev/null >/var/log/bluetoothd.log 2>&1 &
+        fi
+        sleep 2
+      fi
+      timeout 8 env LD_PRELOAD=/usr/local/lib/libmiro_bt_mgmt.so bluetoothctl power on </dev/null >/dev/null 2>&1 || true
+      echo "[miro-bt] bluetooth init done"
+    else
+      echo "[miro-bt] WARNING: hci0 did not appear"
+    fi
+  ) &
+fi
+exit 0
